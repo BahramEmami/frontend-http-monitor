@@ -127,7 +127,7 @@ time, strong, dd, td, [dir="ltr"] {
 }
 
 /* Keep native controls on the type scale and animate only changes of state. */
-button, input, select {
+button, input {
   font: inherit;
   color: inherit;
   min-height: 2.625rem;
@@ -233,7 +233,7 @@ label span, #server-hint {
 }
 
 /* A stronger keyline than the table rules identifies editable fields. */
-input, select {
+input {
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;
@@ -251,12 +251,12 @@ input::placeholder {
 }
 
 /* Mark the active field without changing its size or losing the keyboard outline. */
-:where(input:read-write, select:enabled):is(:hover, :focus) {
+:where(input:read-write):is(:hover, :focus) {
   border-color: var(--accent);
 }
 
 /* Give focused fields a continuous stroke with a soft margin against the page. */
-:is(input, select):focus {
+input:focus {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   box-shadow: 0 0 0 3px var(--selected);
@@ -271,7 +271,7 @@ input[aria-invalid="true"] {
 }
 
 /* Use one line for related actions when the available width permits. */
-.actions, .section-header, .page-header, .monitor-heading {
+.actions, .section-header, .page-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -357,13 +357,13 @@ main {
 }
 
 /* Anchor field icons independently of the direction of the entered value. */
-.input-wrapper, .select-wrapper {
+.input-wrapper {
   position: relative;
   color: var(--muted);
 }
 
 /* Keep the entire input surface available to the pointer. */
-.input-wrapper .icon, .select-wrapper .icon {
+.input-wrapper .icon {
   position: absolute;
   inset-inline-start: var(--s4);
   top: 50%;
@@ -527,18 +527,6 @@ form[aria-busy="true"] .primary::before,
   }
 }
 
-/* Preserve the existing two-section dashboard while giving its tasks a clear boundary. */
-#dashboard section + section {
-  margin-top: var(--s8);
-  padding-top: var(--s6);
-  border-top: var(--rule);
-}
-
-/* Reduce the space between the section heading and its only selector. */
-#details-title + label {
-  margin-top: var(--s3);
-}
-
 /* The POST receipt is separate from the list returned by the next GET. */
 #url-receipt {
   margin-top: var(--s5);
@@ -553,28 +541,6 @@ summary {
   cursor: pointer;
   color: var(--accent);
   font-weight: 600;
-}
-
-/* Separate repeated rows using a single rule instead of individual cards. */
-.monitor {
-  margin-top: var(--s5);
-  padding-top: var(--s4);
-  border-top: var(--rule);
-}
-
-/* Allow the status and identifier to wrap independently of a long address. */
-.monitor-heading {
-  gap: var(--s4);
-  min-width: 0;
-  color: var(--muted);
-  font-size: var(--caption);
-}
-
-/* Start each URL at its host and preserve the entire path on small screens. */
-.monitor-heading h3 {
-  color: var(--ink);
-  font-size: var(--body);
-  overflow-wrap: anywhere;
 }
 
 /* Always pair the signal dot with a text label so color is optional. */
@@ -610,198 +576,12 @@ summary {
   color: var(--pending);
 }
 
-/* Use a common secondary surface for metric labels and their aligned values. */
-.monitor dl {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(14rem, 1.5fr);
-  gap: var(--s4);
-  margin-top: var(--s3);
-  padding: var(--s3) var(--s4);
-  background: var(--surface);
-  border-radius: var(--radius);
-  overflow-wrap: anywhere;
-}
-
-/* Keep field titles quieter than the measurements below. */
-.monitor dt, .data-table th {
-  font-size: var(--caption);
-  color: var(--muted);
-  font-weight: 500;
-}
-
-/* Align numerals and timestamps to the same label edge. */
-.monitor dd {
-  margin-top: var(--s1);
-  font-weight: 600;
-}
-
-/* Keep the address and Persian prompt against the same edge, even as direction changes. */
-select {
-  appearance: none;
-  height: 2.875rem;
-  padding: 0 0.875rem 0 2.75rem;
-  text-align: right;
-  text-overflow: ellipsis;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-/* Keep the disclosure arrow on the left for both RTL and LTR values. */
-.select-wrapper .icon {
-  inset-inline: auto var(--s4);
-}
-
-/* Highlight the chosen address while keeping the placeholder neutral. */
-select[dir="ltr"] {
-  background-color: var(--selected);
-  border-color: var(--accent);
-}
-
-/* The summary selector serves both reports. */
-.reports {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s8);
-  margin-top: var(--s6);
-  border-top: var(--rule);
-  padding-top: var(--s5);
-}
-
-/* Align both report headings when an action sits beside only one of them. */
-.reports h3 {
-  display: flex;
-  align-items: center;
-  min-height: 2.625rem;
-}
-
-/* Divide peer reports without placing them on elevated surfaces. */
-.reports > div + div {
-  border-inline-start: var(--rule);
-  padding-inline-start: var(--s8);
-}
-
-/* Keep the date close to its heading and the associated submit action. */
-#statistics-form label {
-  margin-top: var(--s2);
-  color: var(--muted);
-  font-size: var(--caption);
-  font-weight: 500;
-}
-
-/* Place the date and button on one baseline when both fit. */
-.date-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-}
-
-/* Preserve native calendar affordances before wrapping to a second line. */
-#day {
-  flex: 1 1 10.5rem;
-}
-
-/* Set the date and total above a single, shared comparison scale. */
-#statistics:not(:empty) {
-  display: grid;
-  gap: var(--s2);
-  margin-top: var(--s5);
-  font-size: var(--small);
-}
-
-/* Keep the server date legible but visually secondary to the check count. */
-#statistics time {
-  font-size: var(--caption);
-  color: var(--muted);
-}
-
-/* A consistent gap keeps Persian labels distinct from Latin counts. */
-#statistics strong {
-  margin-inline-start: var(--s1);
-  font-size: var(--control);
-}
-
-/* Match the successful segment to its label on the right in RTL. */
-.check-bar {
-  display: flex;
-  height: 0.625rem;
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-/* Start at zero width so even a one-check difference preserves the true ratio. */
-.check-bar span {
-  flex-basis: 0;
-  background: currentColor;
-}
-
-/* Fixed columns keep headers aligned as more alert rows arrive. */
-.data-table {
-  width: 100%;
-  margin-top: var(--s4);
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-size: var(--small);
-  overflow-wrap: anywhere;
-}
-
-/* Subtle rules help track values across a row without a full cell grid. */
-.data-table :is(th, td) {
-  text-align: center;
-  padding: var(--s3) var(--s2);
-  border-bottom: var(--rule);
-}
-
-/* A quiet header strip separates units and labels from the history. */
-.data-table thead, .data-table tbody tr:hover {
-  background: var(--surface);
-}
-
-/* Give the date and time room to break between the two parts. */
-.data-table :first-child:is(th, td) {
-  width: 44%;
-  text-align: start;
-  padding-inline-start: var(--s3);
-}
-
-/* Allow each report to use the full tablet width. */
-@media (max-width: 58rem) {
-  /* Preserve a single reading order across the break. */
-  .reports {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s6);
-  }
-
-  /* Turn the vertical divider into a horizontal rule for stacked results. */
-  .reports > div + div {
-    border-inline-start: 0;
-    border-top: var(--rule);
-    padding: var(--s5) 0 0;
-  }
-
-  /* Leave space for five columns on portrait tablets. */
-  .monitor dl {
-    gap: var(--s2);
-    padding-inline: var(--s3);
-  }
-}
-
-/* Reflow the data before either the timestamp or row labels become cramped. */
+/* Allow extra space for touch controls and the mobile keyboard. */
 @media (max-width: 48rem) {
   /* Maintain comfortable targets for touch interaction. */
   button {
     min-height: 2.75rem;
     padding-inline: var(--s3);
-  }
-
-  /* Group the four short measurements in pairs. */
-  .monitor dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s3);
-  }
-
-  /* Reserve a full line for the UTC timestamp. */
-  .monitor dl > :last-child {
-    grid-column: 1 / -1;
   }
 
   /* Keep the primary identity and gear visible without a crowded title row. */
@@ -816,7 +596,7 @@ select[dir="ltr"] {
   }
 
   /* Prevent mobile browsers from zooming in on a small technical input. */
-  input.technical, select.technical {
+  input.technical {
     font-size: var(--control);
   }
 
@@ -857,7 +637,7 @@ select[dir="ltr"] {
   }
 
   /* Let the title and account share a column while keeping the original tab order. */
-  .account, .monitor-heading {
+  .account {
     display: contents;
   }
 
@@ -896,30 +676,6 @@ select[dir="ltr"] {
     gap: var(--s2);
   }
 
-  /* Let the address use the space above the edit action, up to the identifier. */
-  .monitor .section-header {
-    display: grid;
-    grid-template-columns: 7.25rem minmax(0, 1fr) auto;
-    gap: var(--s1) var(--s2);
-  }
-
-  /* Align the two technical values to opposite ends of the same row. */
-  .monitor-heading h3 {
-    grid-column: span 2;
-    text-align: right;
-  }
-
-  /* Let the action use the remaining width without moving its left edge. */
-  .monitor button {
-    grid-column: 2 / -1;
-    justify-self: end;
-  }
-
-  /* Reclaim the gap between the touch target and the measurements. */
-  .monitor dl {
-    margin-top: var(--s2);
-  }
-
   /* Allow historical labels to wrap without consuming the count column. */
   .data-table :is(th, td) {
     padding-inline: var(--s1);
@@ -934,15 +690,6 @@ select[dir="ltr"] {
     gap: var(--s1);
   }
 
-  /* A shorter edit action leaves the status text legible beside it. */
-  .monitor button .icon {
-    display: none;
-  }
-
-  /* Reserve enough room for the host and ID beside the disclosure arrow. */
-  select.technical {
-    font-size: var(--small);
-  }
 }
 
 /* Short landscape screens benefit more from visible fields than decorative artwork. */
@@ -964,5 +711,660 @@ select[dir="ltr"] {
   form[aria-busy="true"] .primary::before,
   .message[data-type="info"]:has(+ [aria-busy="true"])::before {
     animation: none;
+  }
+}
+
+/* The counts summarize the current list, using the same dots as its rows. */
+#status-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s5);
+  margin-top: var(--s2);
+}
+
+/* Keep counts prominent without coloring the entire toolbar. */
+#status-summary .status {
+  font-size: var(--caption);
+  font-weight: 500;
+  gap: var(--s1);
+}
+
+/* Keep zero distinct from the small signal dot in the Persian summary. */
+#status-summary strong {
+  font: 600 var(--small) var(--mono);
+  margin-inline-end: 0.125rem;
+}
+
+/* A consistent gutter separates the list from filters and operation feedback. */
+#monitoring {
+  margin-top: var(--s6);
+}
+
+/* Share the grid across header, receipt and data rows so long addresses never move columns. */
+.monitor-table {
+  --columns: minmax(0, 1fr) 9rem 6rem 9rem 7.5rem 6rem 6rem 6.5rem;
+  display: block;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--small);
+  border-block: var(--rule);
+}
+
+/* Allow one full-width report to sit between otherwise compact rows. */
+.monitor-table > :is(thead, tbody), #report-row, #report-row > td {
+  display: block;
+  padding: 0;
+}
+
+/* A single baseline keeps numerals centered beside two-line address cells. */
+.monitor-table > thead > tr, .monitor {
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
+  text-align: center;
+  min-height: 62px;
+}
+
+/* Column names use a soft strip instead of repeated labels within the list. */
+.monitor-table > thead > tr {
+  background: var(--surface);
+  color: var(--muted);
+  min-height: 46px;
+  font-size: var(--caption);
+}
+
+/* Align the address heading with the host rather than the disclosure arrow. */
+.monitor-table > thead th:first-child {
+  padding-inline-start: 2.75rem;
+  text-align: start;
+}
+
+/* Keep the row values visually stronger than the header labels. */
+.monitor-table > thead th {
+  font-weight: 600;
+}
+
+/* Long paths and unusual response values must not widen a grid track. */
+.monitor > :is(td, th) {
+  min-width: 0;
+  padding: 0 var(--s1);
+  overflow-wrap: anywhere;
+}
+
+/* The compact edit target must not split its Persian label at tablet widths. */
+.edit {
+  white-space: nowrap;
+  padding-inline: var(--s1);
+  gap: var(--s1);
+}
+
+/* Rules separate siblings without boxing each address. */
+.monitor {
+  border-top: var(--rule);
+  transition: background-color var(--speed);
+}
+
+/* Only actual list records support drilling into history. */
+#url-list .monitor {
+  cursor: pointer;
+}
+
+/* A light rollover connects each reading to its address. */
+#url-list .monitor:not(.selected):hover {
+  background-color: var(--surface);
+}
+
+/* The accent edge joins the chosen row to its expanded report. */
+.monitor.selected {
+  background: var(--selected);
+  box-shadow: inset -3px 0 var(--accent);
+}
+
+/* Keep the focus outline inside the row even when the address wraps. */
+.disclosure:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The native button remains independently keyboard accessible from edit. */
+.disclosure, .disclosure:enabled:hover, .disclosure:enabled:active {
+  width: 100%;
+  padding: var(--s2);
+  text-align: start;
+  justify-content: flex-start;
+  border: none;
+  color: var(--ink);
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Use direction as a second signal for the expanded state. */
+.disclosure .icon {
+  color: var(--accent);
+  transition: transform var(--speed);
+}
+
+/* Point toward the details that belong to this record. */
+.selected .disclosure .icon {
+  transform: rotate(-90deg);
+}
+
+/* Keep the technical ID beneath its address even when two hosts match. */
+.identity {
+  display: grid;
+  min-width: 0;
+  text-align: right;
+  line-height: 1.55;
+}
+
+/* Show the host and truncate long paths in the collapsed overview. */
+.address {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  text-align: right;
+}
+
+/* Expansion and the receipt expose the full value for reading and copying. */
+.selected .address, #url-receipt .address {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Keep secondary identifiers, dates and untested states quieter. */
+.identifier, .monitor-id, .last-check time span, .last-check:not(:has(time)), .http-code.unchecked {
+  color: var(--muted);
+  font-size: var(--caption);
+  font-weight: 400;
+}
+
+/* Place the UTC date under the time so successive checks line up. */
+.last-check time span {
+  display: block;
+}
+
+/* Use fixed-width figures for technical values while preserving Persian fallbacks. */
+.http-code:not(.unchecked), .interval, .threshold, .failures, .data-table td {
+  font-family: var(--mono), var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Emphasize the server's outage status without inferring one from a code. */
+.monitor:has([data-status="down"]) .http-code:not(.unchecked) {
+  color: var(--down);
+}
+
+/* Reserve redundant context labels for breakpoints that need them. */
+.mobile-label, .compact-label, .report-hint {
+  display: none;
+}
+
+/* Keep the explanation of how to open a row outside the data grid. */
+#selection-hint, .report-hint {
+  color: var(--muted);
+  font-size: var(--caption);
+  margin-top: var(--s4);
+}
+
+/* Keep the POST record separate and non-interactive when Prism omits it from GET. */
+#url-receipt .monitor-table {
+  margin-top: var(--s3);
+  background: var(--paper);
+}
+
+/* The receipt has no settings action. */
+#url-receipt .monitor-table > thead th:last-child {
+  visibility: hidden;
+}
+
+/* Keep the focus on the active URL while separating history from daily results. */
+.reports {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  padding: var(--s5) var(--s6) var(--s6);
+  gap: var(--s6);
+  background: var(--surface);
+  box-shadow: inset -3px 0 var(--accent);
+}
+
+/* Share the available width even if a translated message or date is long. */
+.reports section {
+  min-width: 0;
+}
+
+/* Separate the two request scopes with a single fine line. */
+.reports section + section {
+  padding-inline-start: var(--s6);
+  border-inline-start: var(--rule);
+}
+
+/* Only offer guidance before a request, never alongside errors or results. */
+.reports .message:empty + :empty + .report-hint {
+  display: block;
+}
+
+/* A completed, empty history has its own quiet state inside the report panel. */
+.message[data-type="empty"]:not(:empty) {
+  background: var(--paper);
+  color: var(--muted);
+  border: var(--rule);
+  align-items: center;
+  justify-content: center;
+  min-height: 5.5rem;
+}
+
+/* A muted bell distinguishes a quiet history from a pending network request. */
+.message[data-type="empty"]::before {
+  margin: 0;
+  border: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6Q4 8 4 12L2 17h14M9 4a7 7 0 0 1 10 6v3l2 4M10 20q2 2 4 0M3 3l18 18'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Keep the day, timezone and explicit retrieval action in one control group. */
+#statistics-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* Keep the date context on the same baseline as the other report tools. */
+#statistics-form label {
+  margin: 0;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: var(--caption);
+}
+
+/* A compact width leaves enough space for the native calendar affordance. */
+#day {
+  width: 10rem;
+  font-size: var(--small);
+  min-height: 2.5rem;
+}
+
+/* Match the two report actions without competing with the add action. */
+.reports button {
+  min-height: 2.5rem;
+  color: var(--accent);
+  padding-inline: var(--s3);
+}
+
+/* A prominent total anchors the two proportional bars to a specific date. */
+.totals {
+  margin-block: var(--s4) var(--s2);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--caption);
+}
+
+/* Distinguish the returned check count from individual results. */
+.total-count {
+  font-size: 1.625rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+/* The server's date remains visible even when it differs from the request. */
+.totals time {
+  margin-right: auto;
+  font-size: var(--caption);
+}
+
+/* Both series start from the right, share the same scale and align their counts. */
+.comparison {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  font-weight: 600;
+}
+
+/* Align the count column even when the two totals have different lengths. */
+.comparison strong {
+  font: 600 var(--subheading)/1.65 var(--mono);
+  text-align: end;
+}
+
+/* With no checks the two labels retain their respective zero values. */
+.comparison:has([hidden]) {
+  grid-template-columns: 1fr auto;
+}
+
+/* Keep the unused portion visible without exaggerating small values. */
+.track {
+  background: var(--line);
+  height: 0.625rem;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+/* Only the API count relative to the total sets each fill width. */
+.track span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  border-radius: inherit;
+}
+
+/* Keep the alert columns stable even with a long timestamp. */
+.data-table {
+  width: 100%;
+  margin-top: var(--s4);
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Historical counts share one baseline across rows. */
+.data-table :is(th, td) {
+  padding: var(--s2) var(--s1);
+  border-bottom: var(--rule);
+}
+
+/* Put units and historical context in the column headings. */
+.data-table th {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: var(--caption);
+}
+
+/* Give the date and time enough room for a natural break. */
+.data-table :is(th, td):first-child {
+  text-align: start;
+  width: 46%;
+}
+
+/* The recorded failure count is the most important number in each event. */
+.data-table td:nth-child(2) {
+  color: var(--down);
+  font-weight: 700;
+  font-size: var(--control);
+}
+
+/* Allow the edit form to show comparable thresholds and intervals side by side. */
+#url-dialog {
+  width: min(30rem, 100% - 2 * var(--gutter));
+}
+
+/* Keep each limit near its field without crowding the label. */
+.settings-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+}
+
+/* Numeric hints indicate units and validation ranges before submission. */
+.settings-fields p {
+  color: var(--muted);
+  font-size: var(--caption);
+  margin-top: var(--s1);
+}
+
+/* Tablet rows retain the latest readings, revealing settings on expansion. */
+@media (max-width: 67rem) {
+  /* Keep one fixed track per reading and let hostnames use the remaining space. */
+  .monitor-table {
+    --columns: minmax(0, 1fr) 8rem 5.5rem 8rem 7rem 5.5rem;
+  }
+
+  /* Move configuration below the live columns only for the active row. */
+  .monitor-table > thead th:is(:nth-child(6), :nth-child(7)),
+  #url-list .monitor:not(.selected) td:is(:nth-child(6), :nth-child(7)) {
+    display: none;
+  }
+
+  /* Position the edit target independently of the hidden settings. */
+  .monitor > td:last-child {
+    grid-area: 1 / -2;
+  }
+
+  /* Fill a compact second line with the interval and threshold. */
+  .monitor > td:is(:nth-child(6), :nth-child(7)) {
+    grid-column: span 3;
+    padding: var(--s2);
+    border-top: var(--rule);
+  }
+
+  /* Replace missing header context in the extra line. */
+  .monitor td:is(:nth-child(6), :nth-child(7)) .compact-label {
+    display: inline;
+    color: var(--muted);
+    margin-inline-end: var(--s2);
+    font-size: var(--caption);
+  }
+
+  /* Keep both reports in view on portrait tablets. */
+  .reports {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s4);
+    padding: var(--s4);
+  }
+
+  /* Reduce separator gutters with the narrower columns. */
+  .reports section + section {
+    padding-inline-start: var(--s4);
+  }
+
+  /* Give the date its own row when the title and form no longer fit. */
+  #statistics-form {
+    width: 100%;
+  }
+
+  /* Keep the date accessible with the available inline room. */
+  #day {
+    flex: 1 1 8.5rem;
+  }
+}
+
+/* Stack the row into identity, current health and optional settings on phones. */
+@media (max-width: 46rem) {
+  /* Let the status summary use the full width of a mobile viewport. */
+  #status-summary {
+    column-gap: var(--s4);
+    margin-bottom: var(--s2);
+  }
+
+  /* Retain a little extra width for the pending label on small devices. */
+  #status-summary .status {
+    font-size: 0.75rem;
+  }
+
+  /* A single rule separates the first row from the actions. */
+  .monitor-table {
+    border-top: none;
+  }
+
+  /* Keep the receipt readable inside its inset mobile surface. */
+  #url-receipt {
+    padding-inline: var(--s2);
+  }
+
+  /* Shared columns become labelled lines in each record. */
+  .monitor-table > thead {
+    display: none;
+  }
+
+  /* Keep the technical value column wide enough for the entire clock. */
+  .monitor {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr) minmax(0, 1.1fr);
+    padding: var(--s1) var(--s2) var(--s3);
+    gap: var(--s1) 0;
+    font-size: var(--caption);
+  }
+
+  /* Let the address flow over both columns beside the edit action. */
+  .monitor > th {
+    grid-column: span 2;
+  }
+
+  /* A read-only receipt needs no space for an edit action. */
+  #url-receipt .monitor > th {
+    grid-column: 1 / -1;
+    padding-block: var(--s2);
+  }
+
+  /* Keep the row's two action targets distinct on touch screens. */
+  .monitor > td:last-child {
+    text-align: end;
+    padding: 0;
+  }
+
+  /* Preserve horizontal room for a complete short host. */
+  .disclosure, .disclosure:enabled:hover, .disclosure:enabled:active {
+    padding-inline: 0;
+    gap: var(--s1);
+  }
+
+  /* Keep the three live readings together on the second line. */
+  .monitor > td:nth-child(2) {
+    text-align: start;
+  }
+
+  /* Fit the status dot and Persian label beside the HTTP code. */
+  .monitor .status {
+    font-size: var(--caption);
+    gap: var(--s1);
+  }
+
+  /* The HTTP label replaces the hidden column heading. */
+  .mobile-label {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  /* A compact clock leaves room for its timezone in the same cell. */
+  .last-check time {
+    font-size: var(--caption);
+  }
+
+  /* Replace the timezone from the desktop column header. */
+  .last-check time::before {
+    content: "UTC ";
+    font-size: 0.6875rem;
+    color: var(--muted);
+  }
+
+  /* Preserve the time's direction beside the timezone label. */
+  .last-check time span {
+    font-size: 0.75rem;
+  }
+
+  /* Allow only the expanded service to occupy a third line. */
+  #url-list .monitor:not(.selected) td:nth-child(5) {
+    display: none;
+  }
+
+  /* Settings share one line beneath the current check. */
+  .monitor > td:is(:nth-child(5), :nth-child(6), :nth-child(7)) {
+    grid-column: span 1;
+    border-top: var(--rule);
+    padding: var(--s2) 0 0;
+  }
+
+  /* Give each number a label on a dedicated baseline. */
+  .monitor td:nth-child(n+5) .compact-label {
+    display: block;
+    color: var(--muted);
+    font-size: 0.75rem;
+    margin: 0;
+  }
+
+  /* Constrain each report to the selected row's width. */
+  .reports {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s4) var(--s3);
+  }
+
+  /* The divider follows the vertical reading order on mobile. */
+  .reports section + section {
+    padding: var(--s4) 0 0;
+    border-inline-start: none;
+    border-top: var(--rule);
+  }
+
+  /* Keep the two retrieval targets tall enough for touch. */
+  .reports button, #day {
+    min-height: 2.75rem;
+  }
+
+  /* Pair the date label with the report title, leaving the next line for controls. */
+  .reports .section-header {
+    gap: var(--s2);
+  }
+
+  /* Let the controls use the full panel width without another heading line. */
+  .reports .section-header:has(#statistics-form) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  /* Preserve the form's submission behavior while aligning fields to the header grid. */
+  #statistics-form {
+    display: contents;
+  }
+
+  /* Stretch the calendar toward the retrieval button. */
+  #day {
+    width: 100%;
+    padding-inline: var(--s2);
+  }
+
+  /* Maintain the date's timezone alongside the section title. */
+  #statistics-form label {
+    margin-inline-start: auto;
+  }
+}
+
+/* On narrow phones keep the address, date and alert actions on single lines. */
+@media (max-width: 24rem) {
+  /* Keep each status together even when the list reaches its limit. */
+  #status-summary {
+    column-gap: var(--s2);
+  }
+
+  /* Preserve the full host and prioritize the Persian edit label over its icon. */
+  .address, .monitor .status {
+    font-size: 0.75rem;
+  }
+
+  /* Keep the title and touch target side by side. */
+  .reports h3 {
+    font-size: var(--control);
+  }
+
+  /* Reduce button padding before reducing the active touch area. */
+  .reports button {
+    padding-inline: var(--s2);
+    font-size: var(--caption);
+  }
+
+  /* Let the full date fit below the time without breaking the year. */
+  .last-check time, .last-check time span {
+    font-size: 0.6875rem;
+  }
+
+  /* Keep compact timestamps legible at the smallest supported width. */
+  .monitor > .last-check {
+    padding-inline: 0;
+  }
+
+  /* Fit the unchecked state in the narrower HTTP column. */
+  .http-code.unchecked, .last-check:not(:has(time)) {
+    font-size: 0.75rem;
+  }
+
+  /* Allow the edit label enough space in the last grid column. */
+  .edit .icon {
+    display: none;
   }
 }

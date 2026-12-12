@@ -84,7 +84,14 @@
       <p class="message" id="dashboard-message" role="status"></p>
       <section aria-labelledby="urls-title">
         <div class="section-header">
-          <h2 id="urls-title">آدرس‌های تحت پایش</h2>
+          <div>
+            <h2 id="urls-title">آدرس‌های تحت پایش</h2>
+            <div id="status-summary" hidden>
+              <span class="status" data-status="up"><strong></strong> در دسترس</span>
+              <span class="status" data-status="down"><strong></strong> خارج از دسترس</span>
+              <span class="status" data-status="pending"><strong></strong> در انتظار</span>
+            </div>
+          </div>
           <div class="actions">
             <button id="refresh-urls" type="button" disabled>
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -102,61 +109,76 @@
         </div>
         <details id="url-receipt" hidden>
           <summary>پاسخ سرور به ثبت آدرس</summary>
-          <div></div>
+          <table class="monitor-table" aria-label="پاسخ ثبت آدرس">
+            <tbody></tbody>
+          </table>
         </details>
         <p class="message" id="list-message" role="status"></p>
-        <div id="url-list"></div>
-      </section>
-      <section aria-labelledby="details-title">
-        <h2 id="details-title">جزئیات پایش</h2>
-        <label for="selected-url">آدرس اینترنتی</label>
-        <div class="select-wrapper">
-          <select id="selected-url" class="technical" disabled>
-            <option value="">یک آدرس انتخاب کنید</option>
-          </select>
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m6 9 6 6 6-6"/>
-          </svg>
-        </div>
-        <div class="reports">
-          <div>
-            <h3>آمار روزانه</h3>
-            <form id="statistics-form" novalidate>
-              <label for="day">تاریخ بر اساس زمان جهانی (UTC)</label>
-              <div class="date-controls">
-                <input id="day" name="date" type="date" dir="ltr" required disabled>
-                <button class="primary" id="get-statistics" disabled>دریافت آمار</button>
-              </div>
-            </form>
-            <p id="statistics-message" class="message" role="status"></p>
-            <div id="statistics" aria-live="polite"></div>
-          </div>
-          <div>
-            <div class="section-header">
-              <h3 id="alerts-title">تاریخچه هشدارها</h3>
-              <button id="get-alerts" type="button" disabled>دریافت هشدارها</button>
-            </div>
-            <p id="alerts-message" class="message" role="status"></p>
-            <div id="alerts" aria-live="polite"></div>
-          </div>
+        <div id="monitoring" hidden>
+          <table class="monitor-table" aria-labelledby="urls-title">
+            <thead>
+              <tr>
+                <th scope="col">آدرس و شناسه</th>
+                <th scope="col">وضعیت</th>
+                <th scope="col">کد HTTP</th>
+                <th scope="col">آخرین بررسی <bdi>(UTC)</bdi></th>
+                <th scope="col">خطاهای متوالی</th>
+                <th scope="col">بازهٔ پایش</th>
+                <th scope="col">آستانهٔ خطا</th>
+                <th scope="col">تنظیمات</th>
+              </tr>
+            </thead>
+            <tbody id="url-list">
+              <!-- One shared detail row moves under the active address. -->
+              <tr id="report-row" hidden>
+                <td colspan="8">
+                  <div class="reports">
+                    <section aria-labelledby="statistics-title">
+                      <div class="section-header">
+                        <h3 id="statistics-title">آمار روزانه</h3>
+                        <form id="statistics-form" novalidate>
+                          <label for="day">تاریخ <bdi>(UTC)</bdi></label>
+                          <input id="day" name="date" type="date" dir="ltr" required disabled>
+                          <button id="get-statistics" disabled>دریافت آمار</button>
+                        </form>
+                      </div>
+                      <p id="statistics-message" class="message" role="status"></p>
+                      <div id="statistics" aria-live="polite"></div>
+                      <p class="report-hint">تاریخ میلادی را انتخاب کنید و «دریافت آمار» را بزنید.</p>
+                    </section>
+                    <section aria-labelledby="alerts-title">
+                      <div class="section-header">
+                        <h3 id="alerts-title">تاریخچهٔ هشدارها</h3>
+                        <button id="get-alerts" type="button" disabled>دریافت هشدارها</button>
+                      </div>
+                      <p id="alerts-message" class="message" role="status"></p>
+                      <div id="alerts" aria-live="polite"></div>
+                      <p class="report-hint">هشدارها برای همهٔ روزها و از جدیدترین به قدیمی‌ترین نمایش داده می‌شوند.</p>
+                    </section>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p id="selection-hint">برای دیدن آمار روزانه و هشدارها، یک آدرس را انتخاب کنید.</p>
         </div>
       </section>
     </div>
   </main>
 
-  <!-- The counts describe the same comparison as the decorative CSS bar. -->
+  <!-- Both bars share the returned total as their full scale. -->
   <template id="statistics-result">
-    <div class="section-header">
-      <span>کل بررسی‌ها <strong class="total-count"></strong></span>
+    <div class="totals">
+      <strong class="total-count"></strong> کل بررسی‌ها
       <time dir="ltr"></time>
     </div>
-    <div class="check-bar" aria-hidden="true">
-      <span class="successful"></span>
-      <span class="failed"></span>
-    </div>
-    <div class="section-header">
-      <span class="successful">موفق <strong></strong></span>
-      <span class="failed">ناموفق <strong></strong></span>
+    <div class="comparison">
+      <span class="successful">موفق</span>
+      <span class="track" aria-hidden="true"><span class="successful"></span></span>
+      <strong class="successful"></strong>
+      <span class="failed">ناموفق</span>
+      <span class="track" aria-hidden="true"><span class="failed"></span></span>
+      <strong class="failed"></strong>
     </div>
   </template>
 
@@ -166,7 +188,7 @@
         <tr>
           <th scope="col">زمان ثبت (UTC)</th>
           <th scope="col">تعداد خطا</th>
-          <th scope="col">آستانهٔ خطا هنگام ثبت</th>
+          <th scope="col" aria-label="آستانهٔ خطا هنگام ثبت هشدار">آستانهٔ خطا</th>
         </tr>
       </thead>
       <tbody></tbody>
@@ -175,28 +197,33 @@
 
   <!-- The list and registration receipt share the same read-only data layout. -->
   <template id="url-row">
-    <article class="monitor">
-      <div class="section-header">
-        <div class="monitor-heading">
-          <h3 class="technical" dir="ltr"></h3>
-          <span>شناسه <bdi dir="ltr" class="monitor-id"></bdi></span>
-          <span class="status"></span>
-        </div>
-        <button type="button" class="quiet" aria-haspopup="dialog">
+    <tr class="monitor">
+      <th scope="row">
+        <button type="button" class="disclosure" aria-expanded="false" aria-controls="report-row">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m15 6-6 6 6 6"/>
+          </svg>
+          <span class="identity">
+            <bdi class="address technical" dir="ltr"></bdi>
+            <bdi class="identifier" dir="ltr">#<span class="monitor-id"></span></bdi>
+          </span>
+        </button>
+      </th>
+      <td><span class="status"></span></td>
+      <td><span class="mobile-label">HTTP</span> <span class="http-code"></span></td>
+      <td class="last-check"></td>
+      <td><span class="compact-label">خطاهای متوالی</span><span class="failures"></span></td>
+      <td><span class="compact-label">بازهٔ پایش</span><span class="interval"></span> ثانیه</td>
+      <td><span class="compact-label">آستانهٔ خطا</span><span class="threshold"></span></td>
+      <td>
+        <button type="button" class="quiet edit" aria-haspopup="dialog">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 16 16.5 3.5a2.8 2.8 0 0 1 4 4L8 20l-5 1Zm10-10 4 4"/>
           </svg>
-          ویرایش تنظیمات
+          ویرایش
         </button>
-      </div>
-      <dl>
-        <div><dt>بازهٔ پایش (ثانیه)</dt><dd class="interval"></dd></div>
-        <div><dt>آستانهٔ خطا</dt><dd class="threshold"></dd></div>
-        <div><dt>خطاهای متوالی</dt><dd class="failures"></dd></div>
-        <div><dt>آخرین کد HTTP</dt><dd class="http-code"></dd></div>
-        <div><dt>آخرین بررسی</dt><dd class="last-check"></dd></div>
-      </dl>
-    </article>
+      </td>
+    </tr>
   </template>
 
   <dialog id="url-dialog" aria-labelledby="url-title">
@@ -205,10 +232,18 @@
       <label for="url-address">آدرس اینترنتی</label>
       <input id="url-address" name="url" type="url" class="technical" dir="ltr" placeholder="https://example.com"
              required spellcheck="false" autocapitalize="none">
-      <label for="interval">بازهٔ پایش <span>۳۰ تا ۳۰۰ ثانیه</span></label>
-      <input id="interval" name="interval_seconds" type="number" dir="ltr" min="30" max="300" value="30" required>
-      <label for="threshold">آستانهٔ خطا <span>۰ تا ۱۰۰</span></label>
-      <input id="threshold" name="failure_threshold" type="number" dir="ltr" min="0" max="100" value="3" required>
+      <div class="settings-fields">
+        <div>
+          <label for="interval">بازهٔ پایش</label>
+          <input id="interval" aria-describedby="interval-help" name="interval_seconds" type="number" dir="ltr" min="30" max="300" value="30" required>
+          <p id="interval-help">۳۰ تا ۳۰۰ ثانیه</p>
+        </div>
+        <div>
+          <label for="threshold">آستانهٔ خطا</label>
+          <input id="threshold" aria-describedby="threshold-help" name="failure_threshold" type="number" dir="ltr" min="0" max="100" value="3" required>
+          <p id="threshold-help">۰ تا ۱۰۰ خطا</p>
+        </div>
+      </div>
       <p id="url-message" class="message" role="status"></p>
       <div class="actions">
         <button class="primary" id="save-url">ثبت آدرس</button>
