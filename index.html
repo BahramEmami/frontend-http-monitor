@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>داشبورد پایش HTTP</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%232955db'/%3E%3Cpath d='M6 21h8l4-12 6 22 4-10h6' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="script.js"></script>
+</head>
+<body>
+  <header class="page-header">
+    <h1>
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="12" fill="currentColor"/>
+        <path d="M6 21h8l4-12 6 22 4-10h6" fill="none" stroke="white" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+      </svg>
+      داشبورد پایش <bdi>HTTP</bdi>
+    </h1>
+    <div class="actions">
+      <bdi id="current-user" dir="ltr" hidden></bdi>
+      <button type="button" id="open-settings" aria-haspopup="dialog" aria-label="تنظیمات سرور">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10 2h4l.7 2.6 2.1 1.2 2.6-.6 2 3.5-1.9 2v2.6l1.9 2-2 3.5-2.6-.6-2.1 1.2L14 22h-4l-.7-2.6-2.1-1.2-2.6.6-2-3.5 1.9-2v-2.6l-1.9-2 2-3.5 2.6.6 2.1-1.2Z"/>
+          <circle cx="12" cy="12" r="3.5"/>
+        </svg>
+        <span>تنظیمات سرور</span>
+      </button>
+      <button type="button" id="logout" hidden>خروج</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="auth" aria-labelledby="auth-title">
+      <!-- Both modes use the same fields and constraints from the API contract. -->
+      <div class="auth-content">
+        <h2 id="auth-title">ورود به حساب کاربری</h2>
+        <p id="auth-description">برای ورود به داشبورد، اطلاعات حساب خود را وارد کنید.</p>
+        <p id="auth-message" role="status"></p>
+        <form id="auth-form" method="post">
+          <label for="username">نام کاربری</label>
+          <div class="input-wrapper">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"/>
+              <path d="M4.5 21v-1a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6v1"/>
+            </svg>
+            <input id="username" name="username" dir="ltr" autocomplete="username"
+                   placeholder="نام کاربری خود را وارد کنید" spellcheck="false"
+                   required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_]+">
+          </div>
+          <label for="password">رمز عبور</label>
+          <div class="input-wrapper">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="10" width="16" height="11" rx="2.5"/>
+              <path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>
+            </svg>
+            <input id="password" name="password" type="password" dir="ltr" autocomplete="current-password"
+                   placeholder="رمز عبور خود را وارد کنید" required minlength="8" maxlength="64">
+          </div>
+          <button class="primary" id="auth-submit" disabled>ورود به داشبورد</button>
+        </form>
+        <p class="switch">
+          <span id="auth-question">حساب کاربری ندارید؟</span>
+          <button type="button" id="switch-mode">ثبت‌نام کنید</button>
+        </p>
+      </div>
+
+      <div class="intro">
+        <!-- Static network illustration. The lights and pulse are decorative, never live readings. -->
+        <svg class="network" viewBox="0 0 440 300" aria-hidden="true">
+          <defs>
+            <linearGradient id="surface" x2="1" y2="1">
+              <stop stop-color="#fff"/>
+              <stop offset="1" stop-color="#c5deff"/>
+            </linearGradient>
+            <linearGradient id="front">
+              <stop stop-color="#a3c4fc"/>
+              <stop offset="0.5" stop-color="#e5eeff"/>
+              <stop offset="0.51" stop-color="#8db6ff"/>
+              <stop offset="1" stop-color="#598ef0"/>
+            </linearGradient>
+            <g id="server">
+              <path fill="url(#front)" d="M132 97v21q0 6 8 10l70 35q10 5 20 0l70-35q8-4 8-10V97Z"/>
+              <path fill="url(#surface)" stroke="white" d="M140 89l70-35q10-5 20 0l70 35q16 8 0 16l-70 35q-10 5-20 0l-70-35q-16-8 0-16Z"/>
+              <g transform="translate(144 111) skewY(26.565)">
+                <rect width="62" height="12" rx="5" fill="#2147a5"/>
+                <circle cx="8" cy="6" r="2.5" fill="#59ffda"/>
+                <circle cx="16" cy="6" r="2.5" fill="#59ffda"/>
+                <path d="M35 6h20" stroke="#629aff" stroke-width="3" stroke-linecap="round"/>
+              </g>
+              <path d="M269 132v-9m6 6v-9m6 6v-9m6 6v-9m6 6v-9" stroke="#396bd4" stroke-width="3" stroke-linecap="round"/>
+            </g>
+          </defs>
+          <g fill="none" stroke="#a5cfff" stroke-width="1.5" stroke-dasharray="5 5">
+            <path d="M120 210l-62-31v-62M321 210l61-31v-62M214 140 112 89V50M240 137l85-42V40"/>
+          </g>
+          <g fill="#7affea">
+            <circle cx="112" cy="50" r="4"/><circle cx="325" cy="40" r="4"/>
+            <circle cx="58" cy="179" r="4"/><circle cx="382" cy="179" r="4"/>
+          </g>
+          <g stroke="#a2cfff" fill="#72adff" fill-opacity=".16">
+            <path d="M102 215q-12-6 0-12l106-53q12-6 24 0l106 53q12 6 0 12l-106 53q-12 6-24 0Z"/>
+            <path d="M102 227l106 53q12 6 24 0l106-53" fill="none" opacity=".55"/>
+            <rect x="29" y="68" width="58" height="58" rx="17"/>
+            <rect x="353" y="68" width="58" height="58" rx="17"/>
+          </g>
+          <g fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="58" cy="97" r="15"/>
+            <ellipse cx="58" cy="97" rx="6" ry="15"/>
+            <path d="M43 97h30M370 105q4-4 4-12a8 8 0 0 1 16 0q0 8 4 12Zm9 4q3 5 6 0m-3-27v3"/>
+          </g>
+          <use href="#server" y="70"/>
+          <use href="#server" y="35"/>
+          <use href="#server"/>
+          <path d="M179 97h23l10-20 16 40 10-20h23" fill="none" stroke="#305feb" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h2>پایش سرویس‌های وب</h2>
+        <p>وضعیت دسترسی، آمار روزانه و هشدارهای هر آدرس را یک‌جا ببینید.</p>
+      </div>
+    </section>
+
+    <!-- Only an authenticated session can reveal these sections. -->
+    <div id="dashboard" hidden>
+      <p id="dashboard-message" role="status"></p>
+      <section aria-labelledby="urls-title">
+        <div class="section-header">
+          <h2 id="urls-title">آدرس‌های تحت پایش</h2>
+          <div class="actions">
+            <button id="refresh-urls" type="button" disabled>به‌روزرسانی</button>
+            <button id="add-url" type="button" class="primary" disabled>افزودن آدرس</button>
+          </div>
+        </div>
+        <div id="url-list"></div>
+      </section>
+      <section aria-labelledby="details-title">
+        <h2 id="details-title">جزئیات پایش</h2>
+        <label for="selected-url">آدرس اینترنتی</label>
+        <select id="selected-url" disabled>
+          <option value="">یک آدرس انتخاب کنید</option>
+        </select>
+        <h3>آمار روزانه</h3>
+        <form id="statistics-form">
+          <label for="day">تاریخ بر اساس زمان جهانی (UTC)</label>
+          <input id="day" name="date" type="date" dir="ltr" required>
+          <button class="primary" disabled>دریافت آمار</button>
+        </form>
+        <div id="statistics" aria-live="polite"></div>
+        <h3>تاریخچه هشدارها</h3>
+        <div id="alerts" aria-live="polite"></div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <h2 id="settings-title">تنظیمات سرور</h2>
+    <form id="settings-form" method="dialog">
+      <label for="api-base">آدرس پایهٔ سرور</label>
+      <input id="api-base" type="url" dir="ltr" value="http://localhost:4010" required spellcheck="false">
+      <div class="actions">
+        <button class="primary" disabled>ذخیره</button>
+        <button value="cancel" formnovalidate>انصراف</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
