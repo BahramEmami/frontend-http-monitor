@@ -432,8 +432,112 @@ dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
+/* Compare the two reports without introducing another layer of cards. */
+.reports {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1.5rem;
+}
+
+/* Align both headings with the alert action at the top of the reports. */
+.reports h3 {
+  margin: 0;
+  line-height: 44px;
+}
+
+/* Allow the date and submit button to share a row on wide screens. */
+.date-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* Reserve enough width for the native calendar control before wrapping. */
+#day {
+  flex: 1 1 12rem;
+}
+
+/* Keep the date label near its heading and related field. */
+#statistics-form label {
+  margin-top: 0.5rem;
+}
+
+/* Place the counts and timestamp above a shared scale. */
+#statistics:not(:empty) {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Give the response date less emphasis than the total count. */
+#statistics time {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+/* Align the start of the bar with the successful count on the right. */
+.check-bar {
+  display: flex;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 7px;
+}
+
+/* Start at zero width so a zero count never occupies a segment. */
+.check-bar span {
+  flex-basis: 0;
+  background: currentColor;
+}
+
+/* Match successful checks to their label beneath the bar. */
+.successful {
+  color: #087554;
+}
+
+/* Pair the failure label and segment with the existing error color. */
+.failed {
+  color: var(--error);
+}
+
+/* Keep timestamps and both historical counts within the available width. */
+#alerts table {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+/* Separate adjacent alerts while keeping column labels and numbers aligned. */
+#alerts :is(th, td) {
+  text-align: center;
+  padding: 0.75rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Distinguish column labels from server-provided values. */
+#alerts th {
+  color: var(--muted);
+  background: var(--canvas);
+}
+
+/* Give the date and time room to break between the two parts. */
+#alerts th:first-child {
+  width: 44%;
+}
+
 /* Stack the metrics in pairs when the timestamp would wrap on desktop. */
 @media (max-width: 900px) {
+  /* Use the full width for the chart and table on tablets and phones. */
+  .reports {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   /* Keep label-value pairs together on narrow screens. */
   .monitor dl {
     grid-template-columns: repeat(2, minmax(0, 1fr));

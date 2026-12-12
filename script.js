@@ -25,6 +25,14 @@ const cancelUrl = document.querySelector("#cancel-url");
 const urlAddress = urlForm.elements.url;
 const interval = urlForm.elements.interval_seconds;
 const threshold = urlForm.elements.failure_threshold;
+const selectedUrl = document.querySelector("#selected-url");
+const statisticsForm = document.querySelector("#statistics-form");
+const day = document.querySelector("#day");
+const statistics = reportControls("statistics");
+const alerts = reportControls("alerts");
+const alertTime = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
+  dateStyle: "short", timeStyle: "medium", timeZone: "UTC", hourCycle: "h23"
+});
 
 const urlLimit = 20;
 const limitMessage = "حداکثر ۲۰ آدرس برای هر حساب قابل ثبت است.";
@@ -367,6 +375,7 @@ function monitorRow(item, editable = true) {
 
 function renderUrls() {
   // Preserve the server order and never infer additional entries from past submissions.
+  updateUrlOptions();
   urlList.replaceChildren();
   for (const item of monitoredUrls) urlList.append(monitorRow(item));
   if (!monitoredUrls.length) {
@@ -418,6 +427,7 @@ function clearReceipt() {
 function clearUrls() {
   // A protected 401 can arrive while the modal still holds private form values.
   monitoredUrls = [];
+  updateUrlOptions();
   editingUrl = null;
   urlList.replaceChildren();
   setListBusy(false);
@@ -535,6 +545,164 @@ async function submitUrl(event) {
   }
 }
 
+// Statistics and alerts share the URL selector, but have independent request lifetimes.
+function reportControls(name) {
+  // A selection change invalidates pending replies even if the user switches back.
+  return {
+    button: document.querySelector(`#get-${name}`),
+    message: document.querySelector(`#${name}-message`),
+    output: document.querySelector(`#${name}`),
+    version: 0
+  };
+}
+
+function updateUrlOptions() {
+  // Duplicate addresses remain distinguishable by the ID used in the request path.
+  const previous = selectedUrl.value;
+  selectedUrl.replaceChildren(selectedUrl.options[0]);
+  for (const item of monitoredUrls) {
+    const option = new Option(`#${item.id} · ${item.url}`, item.id);
+    option.dir = "ltr";
+    selectedUrl.add(option);
+  }
+  selectedUrl.disabled = !monitoredUrls.length;
+  selectedUrl.value = previous;
+  if (!selectedUrl.value) {
+    selectedUrl.selectedIndex = 0;
+    changeSelection();
+  }
+}
+
+function resetReport(report) {
+  // Discard both the visible result and ownership of any unfinished request.
+  report.version++;
+  report.output.replaceChildren();
+  report.output.setAttribute("aria-busy", "false");
+  report.button.disabled = !selectedUrl.value;
+  showMessage(report.message, "");
+}
+
+function resetStatistics() {
+  // The selected date has no bearing on the complete alert history.
+  clearFieldErrors(statisticsForm);
+  resetReport(statistics);
+}
+
+function changeSelection() {
+  // Keep the date so the same UTC day can be compared across different URLs.
+  selectedUrl.dir = selectedUrl.value ? "ltr" : "rtl";
+  day.disabled = !selectedUrl.value;
+  resetStatistics();
+  resetReport(alerts);
+}
+
+async function loadReport(report, endpoint, render) {
+  // Keep the other report usable while this request is running.
+  if (!selectedUrl.value || report.button.disabled) return;
+  const id = selectedUrl.value;
+  resetReport(report);
+  const version = report.version;
+  report.button.disabled = true;
+  report.output.setAttribute("aria-busy", "true");
+  showMessage(report.message, "در حال دریافت اطلاعات…", "info");
+  try {
+    const result = await apiRequest(`/urls/${encodeURIComponent(id)}/${endpoint}`);
+    if (version !== report.version) return;
+    showMessage(report.message, "");
+    if (result === null) throw new Error("سرور اطلاعاتی برنگرداند. دوباره تلاش کنید.");
+    render(result, Number(id));
+  } catch (error) {
+    if (version === report.version) showMessage(report.message, error.message, "error");
+  } finally {
+    if (version === report.version) {
+      report.button.disabled = false;
+      report.output.setAttribute("aria-busy", "false");
+    }
+  }
+}
+
+function requestStatistics(event) {
+  // Send the calendar string directly. Converting through local time can shift the day.
+  event.preventDefault();
+  if (statistics.button.disabled) return;
+  if (!day.validity.valid || !/^\d{4}-\d{2}-\d{2}$/.test(day.value)) {
+    resetStatistics();
+    fieldError(day, statistics.message, "یک تاریخ معتبر برای دریافت آمار انتخاب کنید.");
+    return;
+  }
+  const query = new URLSearchParams({ date: day.value });
+  loadReport(statistics, `statistics?${query}`, renderStatistics);
+}
+
+function renderStatistics(data, id) {
+  // Keep the server's date visible when a mock returns a fixed example for other days.
+  const { total_checks: total, successful_checks: successful, failed_checks: failed } = data;
+  for (const count of [total, successful, failed]) {
+    if (!Number.isInteger(count) || count < 0) throw new Error(invalidResponse);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date)) throw new Error(invalidResponse);
+  if (data.url_id !== id) throw new Error("آمار دریافتی مربوط به آدرس انتخابی نیست.");
+
+  const result = document.querySelector("#statistics-result").content.cloneNode(true);
+  const date = result.querySelector("time");
+  date.dateTime = data.date;
+  date.textContent = data.date + " UTC";
+  result.querySelector(".total-count").textContent = total;
+  result.querySelector(".successful strong").textContent = successful;
+  result.querySelector(".failed strong").textContent = failed;
+
+  // CSS shares the available width in proportion to the two returned counts.
+  if (total === 0) {
+    result.querySelector(".check-bar").remove();
+  } else {
+    result.querySelector(".check-bar .successful").style.flexGrow = successful;
+    result.querySelector(".check-bar .failed").style.flexGrow = failed;
+  }
+  statistics.output.append(result);
+  if (data.date !== day.value) {
+    showMessage(statistics.message, "تاریخ پاسخ سرور با تاریخ انتخابی متفاوت است. آمار برای تاریخ درج‌شده در پاسخ است.", "info");
+  } else if (total === 0) {
+    showMessage(statistics.message, "در این روز هیچ بررسی‌ای ثبت نشده است.", "info");
+  }
+}
+
+function alertTimestamp(value) {
+  // Localize the display while preserving the original timestamp and offset.
+  if (!value || !Number.isFinite(Date.parse(value))) return "نامشخص";
+  const time = document.createElement("time");
+  time.dateTime = value;
+  time.title = value;
+  time.dir = "ltr";
+  time.textContent = alertTime.format(new Date(value));
+  return time;
+}
+
+function alertTable(items) {
+  // Keep the server's ordering and the threshold recorded at each alert, including zero.
+  const table = document.querySelector("#alert-history").content.cloneNode(true);
+  const body = table.querySelector("tbody");
+  for (const item of items) {
+    const row = body.insertRow();
+    row.insertCell().append(alertTimestamp(item.created_at));
+    row.insertCell().textContent = item.failure_count ?? "نامشخص";
+    row.insertCell().textContent = item.failure_threshold ?? "نامشخص";
+  }
+  return table;
+}
+
+function renderAlerts(items, id) {
+  // Do not present another address's alerts as part of the selected history.
+  if (!Array.isArray(items)) throw new Error(invalidResponse);
+  for (const item of items) {
+    if (item?.url_id !== id) throw new Error("هشدارهای دریافتی مربوط به آدرس انتخابی نیستند.");
+  }
+  if (!items.length) {
+    showMessage(alerts.message, "برای این آدرس هشداری ثبت نشده است.", "info");
+    return;
+  }
+  alerts.output.append(alertTable(items));
+}
+
 // Server configuration
 function openSettings() {
   // Discard unsaved edits, including those left by closing the dialog with Escape.
@@ -578,6 +746,14 @@ function initialize() {
   switchMode.addEventListener("click", switchAuthMode);
   settingsButton.addEventListener("click", openSettings);
   baseInput.form.addEventListener("submit", saveSettings);
+  selectedUrl.addEventListener("change", changeSelection);
+  day.addEventListener("input", resetStatistics);
+  day.addEventListener("change", resetStatistics);
+  statisticsForm.addEventListener("submit", requestStatistics);
+  alerts.button.addEventListener("click", () => {
+    // Alert history covers the whole monitoring period, independent of the day filter.
+    loadReport(alerts, "alerts", renderAlerts);
+  });
   refreshUrls.addEventListener("click", () => {
     // Manual refresh replaces earlier operation feedback with the current list.
     showMessage(dashboardMessage, "");
