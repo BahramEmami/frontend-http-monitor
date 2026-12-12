@@ -7,6 +7,7 @@
   --line: #d4ddea;
   --blue: #2955db;
   --deep-blue: #183eae;
+  --error: #a62231;
 }
 
 /* Include padding in fluid widths, especially for full-width form controls. */
@@ -171,6 +172,49 @@ main {
   margin-top: 0.5rem;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+/* Wrap long account names and status text instead of widening the page. */
+#current-user, .message {
+  overflow-wrap: anywhere;
+}
+
+/* Empty live regions should not leave a gap before the form. */
+.message:not(:empty) {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: #e6f7ef;
+  color: #125e43;
+  font-size: 0.9rem;
+}
+
+/* Separate dashboard feedback from the first section below it. */
+#dashboard-message:not(:empty) {
+  margin-block: 0 1.25rem;
+}
+
+/* Pair the validation explanation with a matching field border. */
+.message[data-type="error"]:not(:empty) {
+  background: #fff0f1;
+  color: var(--error);
+}
+
+/* Keep the error indicator visible even while a field has keyboard focus. */
+input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+/* A busy submission is temporary, unlike an unavailable dashboard action. */
+#auth-form[aria-busy="true"] button {
+  cursor: progress;
+}
+
+/* Explain the session impact before saving a different API base. */
+#server-hint {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 /* Group labels more closely with their own control than the preceding field. */

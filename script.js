@@ -1,31 +1,354 @@
+const auth = document.querySelector("#auth");
 const authForm = document.querySelector("#auth-form");
+const { username, password } = authForm.elements;
+const authSubmit = document.querySelector("#auth-submit");
+const authMessage = document.querySelector("#auth-message");
 const switchMode = document.querySelector("#switch-mode");
+const dashboard = document.querySelector("#dashboard");
+const dashboardMessage = document.querySelector("#dashboard-message");
+const currentUser = document.querySelector("#current-user");
+const logout = document.querySelector("#logout");
 const settings = document.querySelector("#settings");
+const settingsButton = document.querySelector("#open-settings");
+const settingsMessage = document.querySelector("#settings-message");
+const baseInput = document.querySelector("#api-base");
+
+const sessionKey = "httpMonitorSession";
+const usernamePattern = /^[a-zA-Z0-9_]{3,32}$/;
+const expiredMessage = "نشست شما به پایان رسیده است. لطفاً دوباره وارد شوید.";
+const invalidResponse = "پاسخ سرور معتبر نیست. آدرس سرور را بررسی کنید.";
+let apiBase = baseInput.defaultValue;
+let session = null;
 let registering = false;
+
+// Shared API client
+function normalizeBase(value) {
+  // Preserve path prefixes, but keep credentials and query strings out of the base.
+  const address = value.trim();
+  if (!/^https?:\/\/[^/]/i.test(address) || /[\s?#\\]/.test(address)) return null;
+  try {
+    const url = new URL(address);
+    if (url.username || url.password) return null;
+    return url.origin + url.pathname.replace(/\/{2,}/g, "/").replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+}
+
+function apiError(response, data, path) {
+  // Translate contract errors even when a server sends only an HTTP status.
+  const messages = {
+    invalid_request: "اطلاعات ارسالی معتبر نیست. ورودی‌ها را بررسی کنید.",
+    conflict: "این نام کاربری قبلاً ثبت شده است. نام دیگری انتخاب کنید.",
+    unauthorized: "نام کاربری یا رمز عبور اشتباه است.",
+    unsupported_media_type: "سرور قالب اطلاعات ارسالی را نمی‌پذیرد.",
+    internal_error: "خطایی در سرور رخ داد. کمی بعد دوباره تلاش کنید."
+  };
+  const statusCodes = {
+    400: "invalid_request",
+    401: "unauthorized",
+    415: "unsupported_media_type",
+    500: "internal_error"
+  };
+  const fallback = response.status === 409 && path === "/users" ? "conflict" : statusCodes[response.status];
+  const code = data?.code;
+  const translation = Object.hasOwn(messages, code) ? messages[code] : messages[fallback];
+
+  // Never reflect arbitrary error text from a request that contained a password.
+  const detail = path !== "/login" && path !== "/users" && typeof data?.message === "string"
+    ? data.message : "";
+  return new Error(translation || detail || `درخواست ناموفق بود (کد ${response.status}).`);
+}
+
+async function readResponse(response) {
+  // Empty responses are valid for the client. Auth endpoints require their own payloads.
+  const text = await response.text();
+  if (!text.trim()) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Keep the original HTTP error when a gateway returns a non-JSON error page.
+    if (response.ok) throw new Error(invalidResponse);
+    return null;
+  }
+}
+
+export async function apiRequest(path, { method = "GET", body } = {}) {
+  // Only the two public endpoints opt out of the contract's Bearer requirement.
+  path = "/" + path.replace(/^\/+/, "");
+  const protectedRoute = path !== "/users" && path !== "/login";
+  const activeSession = session;
+  const options = { method, headers: { Accept: "application/json" } };
+  if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  if (protectedRoute) {
+    if (!activeSession || activeSession.expiresAt <= Date.now()) {
+      endSession(expiredMessage, "error");
+      throw new Error(expiredMessage);
+    }
+    options.headers.Authorization = `Bearer ${activeSession.access_token}`;
+  }
+
+  let response;
+  let data;
+  try {
+    response = await fetch(apiBase + path, options);
+    // A protected 401 invalidates the session even if its body is unreadable.
+    if (!protectedRoute || response.status !== 401) data = await readResponse(response);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error("ارتباط با سرور برقرار نشد. اتصال شبکه و آدرس سرور را بررسی کنید.");
+    }
+    throw error;
+  }
+
+  // A delayed reply from an earlier login must not affect a newer session.
+  if (protectedRoute && activeSession !== session) throw new Error("نشست تغییر کرده است.");
+  if (protectedRoute && response.status === 401) {
+    endSession(expiredMessage, "error");
+    throw new Error(expiredMessage);
+  }
+  if (!response.ok) throw apiError(response, data, path);
+  return data;
+}
+
+// Form feedback and session state
+function showMessage(area, text, type = "success") {
+  // Keep server-supplied values as plain text inside the live region.
+  area.textContent = text;
+  area.dataset.type = type;
+}
+
+function fieldError(field, area, message) {
+  // Focus the first invalid field and associate it with its Persian explanation.
+  showMessage(area, message, "error");
+  field.setAttribute("aria-invalid", "true");
+  field.setAttribute("aria-errormessage", area.id);
+  field.focus();
+}
+
+function clearFieldErrors(form) {
+  // A previous validation failure must not describe a later submission.
+  for (const field of form.querySelectorAll("[aria-invalid]")) {
+    field.removeAttribute("aria-invalid");
+    field.removeAttribute("aria-errormessage");
+  }
+}
 
 function switchAuthMode() {
   // Keep the username but never carry a password between login and registration.
   registering = !registering;
-  authForm.elements.password.value = "";
-  authForm.elements.password.autocomplete = registering ? "new-password" : "current-password";
+  clearFieldErrors(authForm);
+  showMessage(authMessage, "");
+  password.value = "";
+  password.autocomplete = registering ? "new-password" : "current-password";
 
   document.querySelector("#auth-title").textContent = registering
     ? "ایجاد حساب کاربری" : "ورود به حساب کاربری";
   document.querySelector("#auth-description").textContent = registering
     ? "برای ثبت‌نام، یک نام کاربری و رمز عبور انتخاب کنید."
     : "برای ورود به داشبورد، اطلاعات حساب خود را وارد کنید.";
-  document.querySelector("#auth-submit").textContent = registering ? "ثبت‌نام" : "ورود به داشبورد";
+  authSubmit.textContent = registering ? "ثبت‌نام" : "ورود به داشبورد";
   document.querySelector("#auth-question").textContent = registering
     ? "حساب کاربری دارید؟" : "حساب کاربری ندارید؟";
   switchMode.textContent = registering ? "وارد شوید" : "ثبت‌نام کنید";
-  authForm.elements.username.focus();
+  username.focus();
 }
 
+function showDashboard() {
+  // A restored session uses the same view as a new login.
+  authForm.reset();
+  auth.hidden = true;
+  currentUser.textContent = session.username;
+  currentUser.hidden = false;
+  logout.hidden = false;
+  dashboard.hidden = false;
+}
+
+function endSession(message, type = "success") {
+  // Remove only this application's session. The server preference survives logout.
+  session = null;
+  dashboard.hidden = true;
+  currentUser.textContent = "";
+  currentUser.hidden = true;
+  logout.hidden = true;
+  for (const form of dashboard.querySelectorAll("form")) form.reset();
+  showMessage(dashboardMessage, "");
+  auth.hidden = false;
+  authForm.reset();
+  if (settings.open) settings.close();
+  if (registering) switchAuthMode();
+  showMessage(authMessage, message, type);
+  username.focus();
+  try {
+    sessionStorage.removeItem(sessionKey);
+  } catch {
+    showMessage(authMessage, "حذف نشست ذخیره‌شده ممکن نشد. این زبانه را ببندید.", "error");
+  }
+}
+
+function restoreSession() {
+  // Never send a saved token to a server selected in another tab.
+  const stored = sessionStorage.getItem(sessionKey);
+  if (!stored) return;
+  let saved;
+  try {
+    saved = JSON.parse(stored);
+  } catch {
+    endSession(expiredMessage, "error");
+    return;
+  }
+  if (typeof saved?.access_token !== "string" || !saved.access_token ||
+      typeof saved.username !== "string" || !usernamePattern.test(saved.username) ||
+      saved.base !== apiBase || !Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now()) {
+    endSession(expiredMessage, "error");
+    return;
+  }
+  session = saved;
+  showDashboard();
+}
+
+function startSession(data, name) {
+  // The login response has no username. Preserve the exact case submitted by the user.
+  if (typeof data?.access_token !== "string" || !data.access_token || data.token_type !== "Bearer"
+      || !Number.isInteger(data.expires_in) || data.expires_in < 1) {
+    throw new Error(invalidResponse);
+  }
+  const nextSession = {
+    username: name,
+    access_token: data.access_token,
+    expiresAt: Date.now() + data.expires_in * 1000,
+    base: apiBase
+  };
+  try {
+    sessionStorage.setItem(sessionKey, JSON.stringify(nextSession));
+  } catch {
+    throw new Error("ذخیرهٔ نشست ممکن نیست. دسترسی مرورگر به فضای ذخیره‌سازی را بررسی کنید.");
+  }
+  session = nextSession;
+  showDashboard();
+  showMessage(dashboardMessage, "با موفقیت وارد حساب خود شدید.");
+  logout.focus();
+}
+
+// Registration and login
+function validCredentials() {
+  // Validate without trimming or changing case in either credential.
+  clearFieldErrors(authForm);
+  if (!usernamePattern.test(username.value)) {
+    fieldError(username, authMessage, "نام کاربری باید ۳ تا ۳۲ نویسه و فقط شامل حروف انگلیسی، عدد و زیرخط (_) باشد.");
+    return false;
+  }
+  // Count Unicode characters rather than UTF-16 code units.
+  const length = Array.from(password.value).length;
+  if (length < 8 || length > 64) {
+    fieldError(password, authMessage, "رمز عبور باید بین ۸ تا ۶۴ نویسه باشد.");
+    return false;
+  }
+  return true;
+}
+
+function setAuthBusy(busy) {
+  // Lock the mode and server as well as the form until the response arrives.
+  authForm.setAttribute("aria-busy", String(busy));
+  authSubmit.disabled = switchMode.disabled = settingsButton.disabled = busy;
+  username.readOnly = password.readOnly = busy;
+  if (busy) {
+    authSubmit.textContent = registering ? "در حال ثبت‌نام…" : "در حال ورود…";
+  } else {
+    authSubmit.textContent = registering ? "ثبت‌نام" : "ورود به داشبورد";
+  }
+}
+
+function finishRegistration(user) {
+  // Prism may return a different username from the submitted value.
+  if (!Number.isInteger(user?.id) || user.id < 1 ||
+      typeof user.username !== "string" || !usernamePattern.test(user.username)) {
+    throw new Error(invalidResponse);
+  }
+  switchAuthMode();
+  username.value = user.username;
+  showMessage(authMessage, `حساب «${user.username}» با شناسهٔ ${user.id} ایجاد شد. اکنون وارد شوید.`);
+  password.focus();
+}
+
+async function submitAuth(event) {
+  // Prevent the browser from posting credentials to the static web server.
+  event.preventDefault();
+  if (authSubmit.disabled || !validCredentials()) return;
+  const body = { username: username.value, password: password.value };
+  showMessage(authMessage, "");
+  setAuthBusy(true);
+  try {
+    const data = await apiRequest(registering ? "/users" : "/login", { method: "POST", body });
+    if (registering) {
+      finishRegistration(data);
+    } else {
+      startSession(data, body.username);
+    }
+  } catch (error) {
+    showMessage(authMessage, error.message, "error");
+  } finally {
+    setAuthBusy(false);
+  }
+}
+
+// Server configuration
 function openSettings() {
   // Discard unsaved edits, including those left by closing the dialog with Escape.
-  document.querySelector("#settings-form").reset();
+  baseInput.value = apiBase;
+  clearFieldErrors(baseInput.form);
+  showMessage(settingsMessage, "");
   settings.showModal();
 }
 
-switchMode.addEventListener("click", switchAuthMode);
-document.querySelector("#open-settings").addEventListener("click", openSettings);
+function saveSettings(event) {
+  // Let the native dialog handle cancellation without validating discarded edits.
+  if (event.submitter?.value === "cancel") return;
+  event.preventDefault();
+  const base = normalizeBase(baseInput.value);
+  if (!base) {
+    fieldError(baseInput, settingsMessage, "آدرس کامل سرور را با HTTP یا HTTPS و بدون نام کاربری، رمز عبور، علامت سؤال یا # وارد کنید.");
+    return;
+  }
+  try {
+    localStorage.setItem("apiBase", base);
+  } catch {
+    showMessage(settingsMessage, "ذخیرهٔ آدرس در مرورگر ممکن نیست.", "error");
+    return;
+  }
+  settings.close();
+  const changed = base !== apiBase;
+  apiBase = base;
+  if (changed && session) {
+    endSession("سرور تغییر کرد. لطفاً دوباره وارد شوید.");
+    return;
+  }
+  if (changed) password.value = "";
+  clearFieldErrors(authForm);
+  showMessage(session ? dashboardMessage : authMessage, "تنظیمات سرور ذخیره شد.");
+}
+
+function initialize() {
+  // Keep submission disabled until the script can handle credentials safely.
+  authForm.addEventListener("submit", submitAuth);
+  authSubmit.disabled = false;
+  switchMode.addEventListener("click", switchAuthMode);
+  settingsButton.addEventListener("click", openSettings);
+  baseInput.form.addEventListener("submit", saveSettings);
+  logout.addEventListener("click", () => {
+    // Logout is local because the API defines no revocation endpoint.
+    endSession("از حساب خود خارج شدید.");
+  });
+
+  try {
+    apiBase = normalizeBase(localStorage.getItem("apiBase") || "") || apiBase;
+    restoreSession();
+  } catch {
+    showMessage(authMessage, "بازیابی تنظیمات یا نشست ممکن نیست. تنظیمات مرورگر را بررسی کنید.", "error");
+  }
+}
+
+initialize();

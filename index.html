@@ -36,8 +36,8 @@
       <div class="auth-content">
         <h2 id="auth-title">ورود به حساب کاربری</h2>
         <p id="auth-description">برای ورود به داشبورد، اطلاعات حساب خود را وارد کنید.</p>
-        <p id="auth-message" role="status"></p>
-        <form id="auth-form" method="post">
+        <p class="message" id="auth-message" role="status"></p>
+        <form id="auth-form" method="post" novalidate>
           <label for="username">نام کاربری</label>
           <div class="input-wrapper">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -46,7 +46,7 @@
             </svg>
             <input id="username" name="username" dir="ltr" autocomplete="username"
                    placeholder="نام کاربری خود را وارد کنید" spellcheck="false"
-                   required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_]+">
+                   required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_]+" autocapitalize="none">
           </div>
           <label for="password">رمز عبور</label>
           <div class="input-wrapper">
@@ -55,7 +55,7 @@
               <path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>
             </svg>
             <input id="password" name="password" type="password" dir="ltr" autocomplete="current-password"
-                   placeholder="رمز عبور خود را وارد کنید" required minlength="8" maxlength="64">
+                   placeholder="رمز عبور خود را وارد کنید" required minlength="8">
           </div>
           <button class="primary" id="auth-submit" disabled>ورود به داشبورد</button>
         </form>
@@ -121,7 +121,7 @@
 
     <!-- Only an authenticated session can reveal these sections. -->
     <div id="dashboard" hidden>
-      <p id="dashboard-message" role="status"></p>
+      <p class="message" id="dashboard-message" role="status"></p>
       <section aria-labelledby="urls-title">
         <div class="section-header">
           <h2 id="urls-title">آدرس‌های تحت پایش</h2>
@@ -153,11 +153,14 @@
 
   <dialog id="settings" aria-labelledby="settings-title">
     <h2 id="settings-title">تنظیمات سرور</h2>
-    <form id="settings-form" method="dialog">
+    <form id="settings-form" method="dialog" novalidate>
       <label for="api-base">آدرس پایهٔ سرور</label>
-      <input id="api-base" type="url" dir="ltr" value="http://localhost:4010" required spellcheck="false">
+      <input id="api-base" type="url" dir="ltr" value="http://localhost:4010" required
+             aria-describedby="server-hint" spellcheck="false">
+      <p id="server-hint">با تغییر سرور، باید دوباره وارد حساب خود شوید.</p>
+      <p class="message" id="settings-message" role="status"></p>
       <div class="actions">
-        <button class="primary" disabled>ذخیره</button>
+        <button class="primary">ذخیره</button>
         <button value="cancel" formnovalidate>انصراف</button>
       </div>
     </form>
