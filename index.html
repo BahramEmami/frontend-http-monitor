@@ -127,9 +127,14 @@
           <h2 id="urls-title">آدرس‌های تحت پایش</h2>
           <div class="actions">
             <button id="refresh-urls" type="button" disabled>به‌روزرسانی</button>
-            <button id="add-url" type="button" class="primary" disabled>افزودن آدرس</button>
+            <button id="add-url" type="button" class="primary" aria-haspopup="dialog" disabled>افزودن آدرس</button>
           </div>
         </div>
+        <details id="url-receipt" hidden>
+          <summary>پاسخ سرور به ثبت آدرس</summary>
+          <div></div>
+        </details>
+        <p class="message" id="list-message" role="status"></p>
         <div id="url-list"></div>
       </section>
       <section aria-labelledby="details-title">
@@ -150,6 +155,45 @@
       </section>
     </div>
   </main>
+
+  <!-- The list and registration receipt share the same read-only data layout. -->
+  <template id="url-row">
+    <article class="monitor">
+      <div class="section-header">
+        <div class="monitor-heading">
+          <span class="status"></span>
+          <h3 dir="ltr"></h3>
+          <span>شناسه <bdi dir="ltr" class="monitor-id"></bdi></span>
+        </div>
+        <button type="button" aria-haspopup="dialog">ویرایش تنظیمات</button>
+      </div>
+      <dl>
+        <div><dt>بازهٔ پایش (ثانیه)</dt><dd class="interval"></dd></div>
+        <div><dt>آستانهٔ خطا</dt><dd class="threshold"></dd></div>
+        <div><dt>خطاهای متوالی</dt><dd class="failures"></dd></div>
+        <div><dt>آخرین کد HTTP</dt><dd class="http-code"></dd></div>
+        <div><dt>آخرین بررسی</dt><dd class="last-check"></dd></div>
+      </dl>
+    </article>
+  </template>
+
+  <dialog id="url-dialog" aria-labelledby="url-title">
+    <h2 id="url-title">افزودن آدرس</h2>
+    <form id="url-form" novalidate>
+      <label for="url-address">آدرس اینترنتی</label>
+      <input id="url-address" name="url" type="url" dir="ltr" placeholder="https://example.com"
+             required spellcheck="false" autocapitalize="none">
+      <label for="interval">بازهٔ پایش (۳۰ تا ۳۰۰ ثانیه)</label>
+      <input id="interval" name="interval_seconds" type="number" dir="ltr" min="30" max="300" value="30" required>
+      <label for="threshold">آستانهٔ خطا (۰ تا ۱۰۰)</label>
+      <input id="threshold" name="failure_threshold" type="number" dir="ltr" min="0" max="100" value="3" required>
+      <p id="url-message" class="message" role="status"></p>
+      <div class="actions">
+        <button class="primary" id="save-url">ثبت آدرس</button>
+        <button type="button" id="cancel-url">انصراف</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="settings" aria-labelledby="settings-title">
     <h2 id="settings-title">تنظیمات سرور</h2>

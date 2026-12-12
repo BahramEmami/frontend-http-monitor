@@ -12,7 +12,25 @@ const settings = document.querySelector("#settings");
 const settingsButton = document.querySelector("#open-settings");
 const settingsMessage = document.querySelector("#settings-message");
 const baseInput = document.querySelector("#api-base");
+const urlList = document.querySelector("#url-list");
+const listMessage = document.querySelector("#list-message");
+const urlReceipt = document.querySelector("#url-receipt");
+const refreshUrls = document.querySelector("#refresh-urls");
+const addUrl = document.querySelector("#add-url");
+const urlDialog = document.querySelector("#url-dialog");
+const urlForm = document.querySelector("#url-form");
+const urlMessage = document.querySelector("#url-message");
+const saveUrl = document.querySelector("#save-url");
+const cancelUrl = document.querySelector("#cancel-url");
+const urlAddress = urlForm.elements.url;
+const interval = urlForm.elements.interval_seconds;
+const threshold = urlForm.elements.failure_threshold;
 
+const urlLimit = 20;
+const limitMessage = "حداکثر ۲۰ آدرس برای هر حساب قابل ثبت است.";
+const statusLabels = { up: "در دسترس", down: "خارج از دسترس", pending: "در انتظار بررسی" };
+let monitoredUrls = [];
+let editingUrl = null;
 const sessionKey = "httpMonitorSession";
 const usernamePattern = /^[a-zA-Z0-9_]{3,32}$/;
 const expiredMessage = "نشست شما به پایان رسیده است. لطفاً دوباره وارد شوید.";
@@ -40,6 +58,8 @@ function apiError(response, data, path) {
   const messages = {
     invalid_request: "اطلاعات ارسالی معتبر نیست. ورودی‌ها را بررسی کنید.",
     conflict: "این نام کاربری قبلاً ثبت شده است. نام دیگری انتخاب کنید.",
+    url_limit_reached: limitMessage,
+    not_found: "آدرس پیدا نشد. فهرست آدرس‌ها را به‌روز کنید.",
     unauthorized: "نام کاربری یا رمز عبور اشتباه است.",
     unsupported_media_type: "سرور قالب اطلاعات ارسالی را نمی‌پذیرد.",
     internal_error: "خطایی در سرور رخ داد. کمی بعد دوباره تلاش کنید."
@@ -47,10 +67,12 @@ function apiError(response, data, path) {
   const statusCodes = {
     400: "invalid_request",
     401: "unauthorized",
+    404: "not_found",
+    409: path === "/users" ? "conflict" : "url_limit_reached",
     415: "unsupported_media_type",
     500: "internal_error"
   };
-  const fallback = response.status === 409 && path === "/users" ? "conflict" : statusCodes[response.status];
+  const fallback = statusCodes[response.status];
   const code = data?.code;
   const translation = Object.hasOwn(messages, code) ? messages[code] : messages[fallback];
 
@@ -165,12 +187,14 @@ function showDashboard() {
   currentUser.hidden = false;
   logout.hidden = false;
   dashboard.hidden = false;
+  loadUrls();
 }
 
 function endSession(message, type = "success") {
   // Remove only this application's session. The server preference survives logout.
   session = null;
   dashboard.hidden = true;
+  clearUrls();
   currentUser.textContent = "";
   currentUser.hidden = true;
   logout.hidden = true;
@@ -295,6 +319,222 @@ async function submitAuth(event) {
   }
 }
 
+// Monitoring list and server responses
+function isMonitor(item) {
+  // A missing setting or identity must never turn into an editable default.
+  return Number.isInteger(item?.id) && item.id > 0 && typeof item.url === "string" &&
+    Object.hasOwn(statusLabels, item.status) && Number.isInteger(item.interval_seconds) &&
+    Number.isInteger(item.failure_threshold) && Number.isInteger(item.consecutive_failures) &&
+    (item.last_status_code === null || Number.isInteger(item.last_status_code)) &&
+    (item.last_checked_at === null || typeof item.last_checked_at === "string");
+}
+
+function monitorRow(item, editable = true) {
+  // The contract permits identical addresses. Only the numeric ID identifies a row.
+  const row = document.querySelector("#url-row").content.firstElementChild.cloneNode(true);
+  row.querySelector("h3").textContent = item.url;
+  row.querySelector(".monitor-id").textContent = item.id;
+  const status = row.querySelector(".status");
+  status.dataset.status = item.status;
+  status.textContent = statusLabels[item.status];
+  row.querySelector(".interval").textContent = item.interval_seconds;
+  row.querySelector(".threshold").textContent = item.failure_threshold;
+  row.querySelector(".failures").textContent = item.consecutive_failures;
+  row.querySelector(".http-code").textContent = item.last_status_code ?? "بررسی نشده";
+  const check = row.querySelector(".last-check");
+  if (item.last_checked_at === null) {
+    check.textContent = "بررسی نشده";
+  } else {
+    const time = document.createElement("time");
+    time.dateTime = item.last_checked_at;
+    time.dir = "ltr";
+    time.textContent = item.last_checked_at.replace("T", " ").replace(/Z$/, " UTC");
+    check.append(time);
+  }
+
+  const edit = row.querySelector("button");
+  if (editable) {
+    edit.setAttribute("aria-label", `ویرایش تنظیمات آدرس با شناسهٔ ${item.id}`);
+    edit.addEventListener("click", () => {
+      // Use the original server values when comparing changes.
+      openUrlForm(item);
+    });
+  } else {
+    edit.remove();
+  }
+  return row;
+}
+
+function renderUrls() {
+  // Preserve the server order and never infer additional entries from past submissions.
+  urlList.replaceChildren();
+  for (const item of monitoredUrls) urlList.append(monitorRow(item));
+  if (!monitoredUrls.length) {
+    showMessage(listMessage, "هنوز آدرسی در فهرست نیست. برای شروع «افزودن آدرس» را انتخاب کنید.", "info");
+  } else if (monitoredUrls.length >= urlLimit) {
+    showMessage(listMessage, limitMessage, "info");
+  } else {
+    showMessage(listMessage, "");
+  }
+}
+
+function setListBusy(busy) {
+  // Do not allow edits against an old row while a refresh replaces the list.
+  refreshUrls.disabled = busy;
+  addUrl.disabled = busy || monitoredUrls.length >= urlLimit;
+  urlList.inert = busy;
+  urlList.setAttribute("aria-busy", String(busy));
+}
+
+async function loadUrls(created = null) {
+  // A fresh list can differ from the POST response, especially on the mock server.
+  const owner = session;
+  setListBusy(true);
+  showMessage(listMessage, "در حال دریافت فهرست آدرس‌ها…", "info");
+  try {
+    const result = await apiRequest("/urls");
+    if (!Array.isArray(result) || !result.every(isMonitor)) throw new Error(invalidResponse);
+    monitoredUrls = result;
+    renderUrls();
+    if (created) {
+      urlReceipt.open = !result.some((item) => {
+        // Avoid repeating the new record if it already appears in the list.
+        return item.id === created.id;
+      });
+    }
+  } catch (error) {
+    if (owner === session) showMessage(listMessage, error.message, "error");
+  } finally {
+    if (owner === session) setListBusy(false);
+  }
+}
+
+function clearReceipt() {
+  // Receipts belong to one operation and should not outlive the session.
+  urlReceipt.hidden = true;
+  urlReceipt.querySelector("div").replaceChildren();
+}
+
+function clearUrls() {
+  // A protected 401 can arrive while the modal still holds private form values.
+  monitoredUrls = [];
+  editingUrl = null;
+  urlList.replaceChildren();
+  setListBusy(false);
+  clearReceipt();
+  showMessage(listMessage, "");
+  urlDialog.close();
+  urlForm.reset();
+  showMessage(urlMessage, "");
+  setUrlBusy(false);
+}
+
+// Registration and editing use the same dialog and numeric constraints.
+function openUrlForm(item) {
+  // Only creation accepts a new address. Edits keep the URL and history intact.
+  editingUrl = item;
+  urlForm.reset();
+  clearFieldErrors(urlForm);
+  showMessage(urlMessage, "");
+  document.querySelector("#url-title").textContent = item ? "ویرایش تنظیمات پایش" : "افزودن آدرس";
+  if (item) {
+    urlAddress.value = item.url;
+    interval.value = item.interval_seconds;
+    threshold.value = item.failure_threshold;
+  }
+  setUrlBusy(false);
+  urlDialog.showModal();
+  (item ? interval : urlAddress).focus();
+}
+
+function urlRequestBody() {
+  // Validate the original string, without rewriting it or checking for duplicates.
+  clearFieldErrors(urlForm);
+  const body = {};
+  if (!editingUrl) {
+    if (monitoredUrls.length >= urlLimit) {
+      showMessage(urlMessage, limitMessage, "error");
+      return null;
+    }
+    const value = urlAddress.value;
+    if (!/^https?:\/\/[^/]/.test(value) || /[\s\\]/.test(value) || !URL.canParse(value)) {
+      fieldError(urlAddress, urlMessage, "یک آدرس معتبر با پیشوند http:// یا https:// وارد کنید.");
+      return null;
+    }
+    if (Array.from(value).length > 2048) {
+      fieldError(urlAddress, urlMessage, "آدرس نباید بیش از ۲۰۴۸ نویسه باشد.");
+      return null;
+    }
+    body.url = value;
+  }
+
+  // Native range and step checks reject blanks and fractions while allowing zero.
+  if (!interval.validity.valid || !Number.isInteger(interval.valueAsNumber)) {
+    fieldError(interval, urlMessage, "بازهٔ پایش باید عدد صحیحی بین ۳۰ و ۳۰۰ ثانیه باشد.");
+    return null;
+  }
+  if (!threshold.validity.valid || !Number.isInteger(threshold.valueAsNumber)) {
+    fieldError(threshold, urlMessage, "آستانهٔ خطا باید عدد صحیحی بین ۰ و ۱۰۰ باشد.");
+    return null;
+  }
+  for (const field of [interval, threshold]) {
+    if (field.valueAsNumber !== editingUrl?.[field.name]) body[field.name] = field.valueAsNumber;
+  }
+  if (!Object.keys(body).length) {
+    showMessage(urlMessage, "برای ذخیره، بازهٔ پایش یا آستانهٔ خطا را تغییر دهید.", "error");
+    return null;
+  }
+  return body;
+}
+
+function setUrlBusy(busy) {
+  // Keep the submitted values visible while the server decides the result.
+  urlForm.setAttribute("aria-busy", String(busy));
+  saveUrl.disabled = cancelUrl.disabled = busy;
+  interval.readOnly = threshold.readOnly = busy;
+  urlAddress.readOnly = busy || Boolean(editingUrl);
+  saveUrl.textContent = busy ? "در حال ذخیره…" : (editingUrl ? "ذخیرهٔ تغییرات" : "ثبت آدرس");
+}
+
+async function submitUrl(event) {
+  // PATCH sends changed fields only. POST always includes all three form fields.
+  event.preventDefault();
+  if (saveUrl.disabled) return;
+  const body = urlRequestBody();
+  if (!body) return;
+  const owner = session;
+  const item = editingUrl;
+  const path = item ? `/urls/${encodeURIComponent(item.id)}` : "/urls";
+  setUrlBusy(true);
+  showMessage(urlMessage, "");
+  try {
+    const result = await apiRequest(path, { method: item ? "PATCH" : "POST", body });
+    if (!isMonitor(result) || (item && (item.id !== result.id || item.url !== result.url))) {
+      throw new Error(invalidResponse);
+    }
+    urlDialog.close();
+    clearReceipt();
+    if (item) {
+      // The full PATCH response is authoritative, including previous check history.
+      const index = monitoredUrls.indexOf(item);
+      monitoredUrls[index] = result;
+      renderUrls();
+      showMessage(dashboardMessage, `تنظیمات آدرس با شناسهٔ ${result.id} به‌روز شد.`);
+      urlList.children[index].querySelector("button").focus();
+    } else {
+      showMessage(dashboardMessage, `آدرس با شناسهٔ ${result.id} ثبت شد.`);
+      urlReceipt.querySelector("div").append(monitorRow(result, false));
+      urlReceipt.hidden = false;
+      urlReceipt.open = true;
+      await loadUrls(result);
+    }
+  } catch (error) {
+    if (owner === session) showMessage(urlMessage, error.message, "error");
+  } finally {
+    if (owner === session) setUrlBusy(false);
+  }
+}
+
 // Server configuration
 function openSettings() {
   // Discard unsaved edits, including those left by closing the dialog with Escape.
@@ -338,6 +578,25 @@ function initialize() {
   switchMode.addEventListener("click", switchAuthMode);
   settingsButton.addEventListener("click", openSettings);
   baseInput.form.addEventListener("submit", saveSettings);
+  refreshUrls.addEventListener("click", () => {
+    // Manual refresh replaces earlier operation feedback with the current list.
+    showMessage(dashboardMessage, "");
+    clearReceipt();
+    loadUrls();
+  });
+  addUrl.addEventListener("click", () => {
+    // A fresh registration starts with the form's defaults.
+    openUrlForm(null);
+  });
+  urlForm.addEventListener("submit", submitUrl);
+  cancelUrl.addEventListener("click", () => {
+    // Discard local edits without sending a PATCH.
+    urlDialog.close();
+  });
+  urlDialog.addEventListener("cancel", (event) => {
+    // Escape cannot cancel a write that has already reached the server.
+    if (saveUrl.disabled) event.preventDefault();
+  });
   logout.addEventListener("click", () => {
     // Logout is local because the API defines no revocation endpoint.
     endSession("از حساب خود خارج شدید.");

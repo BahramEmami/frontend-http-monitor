@@ -206,7 +206,7 @@ input[aria-invalid="true"] {
 }
 
 /* A busy submission is temporary, unlike an unavailable dashboard action. */
-#auth-form[aria-busy="true"] button {
+form[aria-busy="true"] button {
   cursor: progress;
 }
 
@@ -336,6 +336,113 @@ dialog::backdrop {
 /* Leave space between adjacent dashboard sections and form actions. */
 #dashboard section + section, form .actions, h3 {
   margin-top: 1.5rem;
+}
+
+/* Use a neutral surface for loading, quota and empty-list guidance. */
+.message[data-type="info"]:not(:empty), #url-form input:read-only {
+  background: var(--canvas);
+  color: var(--muted);
+}
+
+/* Keep the POST result visually separate from the current server list. */
+#url-receipt {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--canvas);
+  border-radius: 10px;
+}
+
+/* Make the native disclosure usable when the response is collapsed. */
+#url-receipt summary {
+  cursor: pointer;
+  color: var(--deep-blue);
+  font-weight: 600;
+}
+
+/* Divide monitors within the existing dashboard section. */
+.monitor {
+  border-top: 1px solid var(--line);
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+}
+
+/* Allow an address, its status and its ID to wrap independently. */
+.monitor-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Keep long paths readable without clipping the host or query string. */
+.monitor h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+/* Text labels distinguish all states even without color perception. */
+.status {
+  padding: 0.2rem 0.7rem;
+  border-radius: 1rem;
+  font-weight: 600;
+}
+
+/* Green identifies reachable addresses. */
+.status[data-status="up"] {
+  color: #125e43;
+  background: #e6f7ef;
+}
+
+/* Red separates failures from checks still waiting to run. */
+.status[data-status="down"] {
+  color: var(--error);
+  background: #fff0f1;
+}
+
+/* Amber indicates a pending check without implying a failure. */
+.status[data-status="pending"] {
+  color: #855508;
+  background: #fff4d9;
+}
+
+/* Give the timestamp more room than single-number settings. */
+.monitor dl {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 1.5fr;
+  gap: 1rem;
+  margin: 1rem 0 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+/* Align labels and values on the same right edge in every column. */
+.monitor dt {
+  color: var(--muted);
+}
+
+/* Tabular digits make codes and counts easier to compare across rows. */
+.monitor dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stack the metrics in pairs when the timestamp would wrap on desktop. */
+@media (max-width: 900px) {
+  /* Keep label-value pairs together on narrow screens. */
+  .monitor dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Keep dates and UTC offsets together in a full-width row. */
+  .monitor dl > :last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Give the form the full column when the illustration would crowd the fields. */
