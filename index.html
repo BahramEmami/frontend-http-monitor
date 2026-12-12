@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>داشبورد پایش HTTP</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%232955db'/%3E%3Cpath d='M6 21h8l4-12 6 22 4-10h6' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M2 20h9l6-14 8 28 5-14h8' stroke='%2300665C' stroke-width='4' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="script.js"></script>
 </head>
@@ -12,26 +12,39 @@
   <header class="page-header">
     <h1>
       <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
-        <rect width="40" height="40" rx="12" fill="currentColor"/>
-        <path d="M6 21h8l4-12 6 22 4-10h6" fill="none" stroke="white" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="M2 20h9l6-14 8 28 5-14h8" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
       </svg>
-      داشبورد پایش <bdi>HTTP</bdi>
+      <span>داشبورد پایش <bdi>HTTP</bdi></span>
     </h1>
-    <div class="actions">
+    <div class="actions account">
       <bdi id="current-user" dir="ltr" hidden></bdi>
-      <button type="button" id="open-settings" aria-haspopup="dialog" aria-label="تنظیمات سرور">
+      <button type="button" id="open-settings" class="quiet" aria-haspopup="dialog" aria-label="تنظیمات سرور">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M10 2h4l.7 2.6 2.1 1.2 2.6-.6 2 3.5-1.9 2v2.6l1.9 2-2 3.5-2.6-.6-2.1 1.2L14 22h-4l-.7-2.6-2.1-1.2-2.6.6-2-3.5 1.9-2v-2.6l-1.9-2 2-3.5 2.6.6 2.1-1.2Z"/>
           <circle cx="12" cy="12" r="3.5"/>
         </svg>
         <span>تنظیمات سرور</span>
       </button>
-      <button type="button" id="logout" hidden>خروج</button>
+      <button type="button" id="logout" class="quiet" hidden>خروج</button>
     </div>
   </header>
 
   <main>
     <section id="auth" aria-labelledby="auth-title">
+      <!-- The static trace echoes the header mark and represents no monitoring data. -->
+      <svg class="trace" viewBox="0 0 400 92" aria-hidden="true">
+        <defs>
+          <pattern id="grid" width="12" height="12" x="2" y="4" patternUnits="userSpaceOnUse">
+            <circle cx="6" cy="6" r="0.9" fill="currentColor" opacity=".21"/>
+          </pattern>
+        </defs>
+        <rect width="400" height="92" fill="url(#grid)"/>
+        <path d="M0 46h400" stroke="currentColor" opacity=".2" stroke-dasharray="3 3"/>
+        <path d="M32 46h58l6-8 9 16 6-8h41l8-14 11 26 17-47 20 68 13-33h22l9-12 9 12h53"
+              stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <circle cx="314" cy="46" r="12" fill="currentColor" opacity=".14"/>
+        <circle cx="314" cy="46" r="5" fill="currentColor"/>
+      </svg>
       <!-- Both modes use the same fields and constraints from the API contract. -->
       <div class="auth-content">
         <h2 id="auth-title">ورود به حساب کاربری</h2>
@@ -64,59 +77,6 @@
           <button type="button" id="switch-mode">ثبت‌نام کنید</button>
         </p>
       </div>
-
-      <div class="intro">
-        <!-- Static network illustration. The lights and pulse are decorative, never live readings. -->
-        <svg class="network" viewBox="0 0 440 300" aria-hidden="true">
-          <defs>
-            <linearGradient id="surface" x2="1" y2="1">
-              <stop stop-color="#fff"/>
-              <stop offset="1" stop-color="#c5deff"/>
-            </linearGradient>
-            <linearGradient id="front">
-              <stop stop-color="#a3c4fc"/>
-              <stop offset="0.5" stop-color="#e5eeff"/>
-              <stop offset="0.51" stop-color="#8db6ff"/>
-              <stop offset="1" stop-color="#598ef0"/>
-            </linearGradient>
-            <g id="server">
-              <path fill="url(#front)" d="M132 97v21q0 6 8 10l70 35q10 5 20 0l70-35q8-4 8-10V97Z"/>
-              <path fill="url(#surface)" stroke="white" d="M140 89l70-35q10-5 20 0l70 35q16 8 0 16l-70 35q-10 5-20 0l-70-35q-16-8 0-16Z"/>
-              <g transform="translate(144 111) skewY(26.565)">
-                <rect width="62" height="12" rx="5" fill="#2147a5"/>
-                <circle cx="8" cy="6" r="2.5" fill="#59ffda"/>
-                <circle cx="16" cy="6" r="2.5" fill="#59ffda"/>
-                <path d="M35 6h20" stroke="#629aff" stroke-width="3" stroke-linecap="round"/>
-              </g>
-              <path d="M269 132v-9m6 6v-9m6 6v-9m6 6v-9m6 6v-9" stroke="#396bd4" stroke-width="3" stroke-linecap="round"/>
-            </g>
-          </defs>
-          <g fill="none" stroke="#a5cfff" stroke-width="1.5" stroke-dasharray="5 5">
-            <path d="M120 210l-62-31v-62M321 210l61-31v-62M214 140 112 89V50M240 137l85-42V40"/>
-          </g>
-          <g fill="#7affea">
-            <circle cx="112" cy="50" r="4"/><circle cx="325" cy="40" r="4"/>
-            <circle cx="58" cy="179" r="4"/><circle cx="382" cy="179" r="4"/>
-          </g>
-          <g stroke="#a2cfff" fill="#72adff" fill-opacity=".16">
-            <path d="M102 215q-12-6 0-12l106-53q12-6 24 0l106 53q12 6 0 12l-106 53q-12 6-24 0Z"/>
-            <path d="M102 227l106 53q12 6 24 0l106-53" fill="none" opacity=".55"/>
-            <rect x="29" y="68" width="58" height="58" rx="17"/>
-            <rect x="353" y="68" width="58" height="58" rx="17"/>
-          </g>
-          <g fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="58" cy="97" r="15"/>
-            <ellipse cx="58" cy="97" rx="6" ry="15"/>
-            <path d="M43 97h30M370 105q4-4 4-12a8 8 0 0 1 16 0q0 8 4 12Zm9 4q3 5 6 0m-3-27v3"/>
-          </g>
-          <use href="#server" y="70"/>
-          <use href="#server" y="35"/>
-          <use href="#server"/>
-          <path d="M179 97h23l10-20 16 40 10-20h23" fill="none" stroke="#305feb" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <h2>پایش سرویس‌های وب</h2>
-        <p>وضعیت دسترسی، آمار روزانه و هشدارهای هر آدرس را یک‌جا ببینید.</p>
-      </div>
     </section>
 
     <!-- Only an authenticated session can reveal these sections. -->
@@ -126,8 +86,18 @@
         <div class="section-header">
           <h2 id="urls-title">آدرس‌های تحت پایش</h2>
           <div class="actions">
-            <button id="refresh-urls" type="button" disabled>به‌روزرسانی</button>
-            <button id="add-url" type="button" class="primary" aria-haspopup="dialog" disabled>افزودن آدرس</button>
+            <button id="refresh-urls" type="button" disabled>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20.5 10a8.7 8.7 0 0 0-15-4L3 9m0-6v6h6m-5.5 5a8.7 8.7 0 0 0 15 4l2.5-3m0 6v-6h-6"/>
+              </svg>
+              به‌روزرسانی
+            </button>
+            <button id="add-url" type="button" class="primary" aria-haspopup="dialog" disabled>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 4v16M4 12h16"/>
+              </svg>
+              افزودن آدرس
+            </button>
           </div>
         </div>
         <details id="url-receipt" hidden>
@@ -140,9 +110,14 @@
       <section aria-labelledby="details-title">
         <h2 id="details-title">جزئیات پایش</h2>
         <label for="selected-url">آدرس اینترنتی</label>
-        <select id="selected-url" disabled>
-          <option value="">یک آدرس انتخاب کنید</option>
-        </select>
+        <div class="select-wrapper">
+          <select id="selected-url" class="technical" disabled>
+            <option value="">یک آدرس انتخاب کنید</option>
+          </select>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </div>
         <div class="reports">
           <div>
             <h3>آمار روزانه</h3>
@@ -186,7 +161,7 @@
   </template>
 
   <template id="alert-history">
-    <table aria-labelledby="alerts-title">
+    <table class="data-table" aria-labelledby="alerts-title">
       <thead>
         <tr>
           <th scope="col">زمان ثبت (UTC)</th>
@@ -203,11 +178,16 @@
     <article class="monitor">
       <div class="section-header">
         <div class="monitor-heading">
-          <span class="status"></span>
-          <h3 dir="ltr"></h3>
+          <h3 class="technical" dir="ltr"></h3>
           <span>شناسه <bdi dir="ltr" class="monitor-id"></bdi></span>
+          <span class="status"></span>
         </div>
-        <button type="button" aria-haspopup="dialog">ویرایش تنظیمات</button>
+        <button type="button" class="quiet" aria-haspopup="dialog">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 16 16.5 3.5a2.8 2.8 0 0 1 4 4L8 20l-5 1Zm10-10 4 4"/>
+          </svg>
+          ویرایش تنظیمات
+        </button>
       </div>
       <dl>
         <div><dt>بازهٔ پایش (ثانیه)</dt><dd class="interval"></dd></div>
@@ -223,11 +203,11 @@
     <h2 id="url-title">افزودن آدرس</h2>
     <form id="url-form" novalidate>
       <label for="url-address">آدرس اینترنتی</label>
-      <input id="url-address" name="url" type="url" dir="ltr" placeholder="https://example.com"
+      <input id="url-address" name="url" type="url" class="technical" dir="ltr" placeholder="https://example.com"
              required spellcheck="false" autocapitalize="none">
-      <label for="interval">بازهٔ پایش (۳۰ تا ۳۰۰ ثانیه)</label>
+      <label for="interval">بازهٔ پایش <span>۳۰ تا ۳۰۰ ثانیه</span></label>
       <input id="interval" name="interval_seconds" type="number" dir="ltr" min="30" max="300" value="30" required>
-      <label for="threshold">آستانهٔ خطا (۰ تا ۱۰۰)</label>
+      <label for="threshold">آستانهٔ خطا <span>۰ تا ۱۰۰</span></label>
       <input id="threshold" name="failure_threshold" type="number" dir="ltr" min="0" max="100" value="3" required>
       <p id="url-message" class="message" role="status"></p>
       <div class="actions">
@@ -241,7 +221,7 @@
     <h2 id="settings-title">تنظیمات سرور</h2>
     <form id="settings-form" method="dialog" novalidate>
       <label for="api-base">آدرس پایهٔ سرور</label>
-      <input id="api-base" type="url" dir="ltr" value="http://localhost:4010" required
+      <input id="api-base" type="url" class="technical" dir="ltr" value="http://localhost:4010" required
              aria-describedby="server-hint" spellcheck="false">
       <p id="server-hint">با تغییر سرور، باید دوباره وارد حساب خود شوید.</p>
       <p class="message" id="settings-message" role="status"></p>
