@@ -93,7 +93,7 @@ h3 {
 }
 
 /* Reserve the largest type for the primary task in each view. */
-#auth-title, #urls-title {
+#auth-title {
   font-size: var(--title);
 }
 
@@ -313,9 +313,9 @@ h1 {
 /* The LTR account name has the settings button on its start side. */
 #current-user {
   color: var(--muted);
-  padding-inline-start: var(--s5);
-  margin-inline-start: var(--s1);
-  border-inline-start: var(--rule);
+  padding-inline-end: var(--s5);
+  margin-inline-end: var(--s1);
+  border-inline-end: 1px solid #40515e;
   overflow-wrap: anywhere;
 }
 
@@ -497,7 +497,9 @@ dialog button {
 
 /* Keep session and write feedback separate from the following list controls. */
 #dashboard-message:not(:empty) {
-  margin-block: 0 var(--s6);
+  margin: 0;
+  padding: 0;
+  background: transparent;
 }
 
 /* A busy form prevents another submit while its label explains the delay. */
@@ -547,8 +549,12 @@ summary {
 .status {
   display: inline-flex;
   align-items: center;
-  gap: var(--s2);
-  font-size: var(--small);
+  gap: 0.375rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: 1rem;
+  color: var(--state);
+  background: var(--tint);
+  font-size: var(--caption);
   font-weight: 600;
 }
 
@@ -562,18 +568,13 @@ summary {
 }
 
 /* Green connects availability to the successful portion of the chart. */
-.status[data-status="up"], .successful {
+.successful {
   color: var(--up);
 }
 
 /* Red marks both current outages and previously failed checks. */
-.status[data-status="down"], .failed {
+.failed {
   color: var(--down);
-}
-
-/* Amber distinguishes untested addresses from failed requests. */
-.status[data-status="pending"] {
-  color: var(--pending);
 }
 
 /* Allow extra space for touch controls and the mobile keyboard. */
@@ -619,14 +620,14 @@ summary {
     width: 1.75rem;
   }
 
-  /* The settings icon keeps its accessible name on phone screens. */
-  #open-settings span {
-    display: none;
-  }
-
-  /* Retain a square hit area for the icon-only button. */
+  /* Collapse the settings caption on the login screen only at phone widths. */
   #open-settings {
     min-width: 2.75rem;
+  }
+
+  /* The icon-only control retains its accessible name. */
+  #open-settings span {
+    display: none;
   }
 
   /* Keep a signed-in account and both actions in a compact header. */
@@ -714,45 +715,250 @@ summary {
   }
 }
 
-/* The counts summarize the current list, using the same dots as its rows. */
-#status-summary {
+/* A wider measure aligns the signed-in workspace with the full-width masthead. */
+body:has(#dashboard:not([hidden])) {
+  --measure: clamp(80rem, 100vw * 8 / 9, 90rem);
+  --gutter: clamp(var(--s4), 3.5vw, 4rem);
+  --canvas: #f5f7f9;
+  --navy: #152331;
+  --mint: #78e3c4;
+  background: var(--canvas);
+}
+
+/* Separate navigation from the controls that act on the list. */
+.page-header:has(nav:not([hidden])) {
+  color: var(--paper);
+  background: var(--navy);
+  border: none;
+  padding-block: var(--s3);
+  gap: var(--s2) var(--s8);
+}
+
+/* The pulse stays visible against the dark header. */
+body:has(nav:not([hidden])) .logo {
+  color: var(--mint);
+}
+
+/* Keep the section links close to the brand as the header grows. */
+.page-header nav {
   display: flex;
-  flex-wrap: wrap;
+  align-self: stretch;
+  margin-inline-end: auto;
+  gap: var(--s6);
+  font-size: var(--small);
+}
+
+/* Use a single baseline for the current section and keyboard targets. */
+.page-header a {
+  display: flex;
   align-items: center;
-  gap: var(--s1) var(--s5);
+  color: #c9d4de;
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: calc(-1 * var(--s3));
+  padding-bottom: 0.5625rem;
+}
+
+/* The highlighted anchor follows keyboard and browser history navigation. */
+body:not(:has(#monitors:target, #reports:target)) a[href="#top"],
+body:has(#monitors:target) nav a[href="#monitors"],
+body:has(#reports:target) nav a[href="#reports"],
+.page-header a:hover {
+  color: white;
+  border-color: var(--mint);
+}
+
+/* Account controls have quieter contrast than the application name. */
+nav:not([hidden]) + .account :is(button, #current-user) {
+  color: #e0e8ed;
+}
+
+/* A contrasting rollover keeps the quiet controls readable. */
+nav:not([hidden]) + .account button:enabled:hover {
+  background: #2b3c4c;
+  color: white;
+  border-color: transparent;
+}
+
+/* Use a light focus indicator on dark navigation only. */
+.page-header:has(nav:not([hidden])) :focus-visible {
+  outline-color: var(--mint);
+}
+
+/* Keep actions at the far edge even when login feedback is visible. */
+.toolbar .actions {
+  margin-inline-start: auto;
+}
+
+/* Let the page heading establish a clear first reading level. */
+#overview-title {
+  font-size: clamp(1.375rem, 2vw, 1.875rem);
+}
+
+/* Separate the three layers of the workspace with the same vertical rhythm. */
+#dashboard {
+  display: grid;
+  gap: var(--s6);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Thin edges enclose related readings without individual metric cards. */
+#status-summary, #monitors, .reports {
+  background: var(--paper);
+  border: var(--rule);
+  border-radius: var(--panel-radius);
+  scroll-margin-top: var(--s4);
+}
+
+/* One strip makes the distribution readable from right to left. */
+#status-summary {
+  display: grid;
+  grid-template-columns: 1.2fr repeat(3, 1fr);
+  padding-block: var(--s6);
+}
+
+/* Align counts to the start of each Persian label. */
+#status-summary > div {
+  position: relative;
+  padding-inline: var(--s8);
+  border-inline-start: var(--rule);
+}
+
+/* Mark the destination even when a desktop viewport already fits the full dashboard. */
+#monitors:target, .reports:target {
+  border-color: var(--field-line);
+}
+
+/* The total shares its measure with the availability ring. */
+#status-summary .total {
+  border: none;
+  --ring: 4.5rem;
+  display: grid;
+  align-content: center;
+  padding-inline-start: calc(var(--ring) + 3.5rem);
+}
+
+/* Each arc is proportional to the actual number of monitors in that state. */
+.total::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: var(--s8);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--ring);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(var(--up) var(--up-end), var(--down) 0 var(--down-end), var(--pending) 0);
+  mask: radial-gradient(closest-side, transparent 76%, black 79%);
+}
+
+/* A zero total has no status distribution. */
+.empty .total::after {
+  background: var(--line);
+}
+
+/* Match the summary legend to the live status markers. */
+#status-summary dt {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-weight: 500;
+}
+
+/* Reserve saturated color for the markers, keeping the counts neutral. */
+#status-summary [data-status] dt::before {
+  content: "";
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--state);
+}
+
+/* The total count moves into the ring while its caption stays beneath the label. */
+#status-summary dd {
+  display: flex;
+  gap: var(--s2);
+  align-items: baseline;
+  color: var(--muted);
+  font-size: var(--caption);
   margin-top: var(--s2);
 }
 
-/* Keep counts prominent without coloring the entire toolbar. */
-#status-summary .status {
-  font-size: var(--caption);
-  font-weight: 500;
-  gap: var(--s1);
-}
-
-/* Keep zero distinct from the small signal dot in the Persian summary. */
+/* Tabular figures keep the primary readings stable across refreshes. */
 #status-summary strong {
-  font: 600 var(--small) var(--mono);
-  margin-inline-end: 0.125rem;
+  color: var(--ink);
+  font: 600 2.125rem/1.2 var(--ui);
 }
 
-/* A consistent gutter separates the list from filters and operation feedback. */
+/* The ring encloses the number it represents, keeping the legend alongside it. */
+#status-summary .total strong {
+  position: absolute;
+  inset-inline-start: var(--s8);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--ring);
+  text-align: center;
+  font-size: 1.625rem;
+}
+
+/* The meter next to each count uses the current list size as its scale. */
+#status-summary [data-status] dd {
+  align-items: center;
+  gap: var(--s5);
+}
+
+/* Empty states retain the same neutral scale as the other readings. */
+#status-summary [data-status] dd::after {
+  content: "";
+  flex: 1;
+  height: 0.3125rem;
+  border-radius: 2px;
+  background: linear-gradient(to left, var(--state) var(--share), #e9eef0 var(--share));
+}
+
+/* Give the list a title bar independent of the column labels. */
+#monitors > .section-header {
+  padding: var(--s5) var(--s6);
+}
+
+/* The shortcut brings the selected service into reach below longer lists. */
+#report-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--accent);
+  font-size: var(--small);
+  text-decoration: none;
+}
+
+/* Links stay distinguishable from in-place actions. */
+#report-link:hover {
+  text-decoration: underline;
+}
+
+/* Keep messages and server receipts inset from the row edges. */
+#monitors :is(#list-message:not(:empty), #url-receipt) {
+  margin: 0 var(--s4) var(--s4);
+}
+
+/* Clip the selected edge to the bottom corners of the monitor surface. */
 #monitoring {
-  margin-top: var(--s6);
+  border-radius: 0 0 var(--panel-radius) var(--panel-radius);
+  overflow: clip;
 }
 
 /* Share the grid across header, receipt and data rows so long addresses never move columns. */
 .monitor-table {
-  --columns: minmax(0, 1fr) 9rem 6rem 9rem 7.5rem 6rem 6rem 6.5rem;
+  --columns: minmax(0, 1fr) 13% 8% 14% 11% 9% 9% 9%;
   display: block;
   width: 100%;
   border-collapse: collapse;
   font-size: var(--small);
-  border-block: var(--rule);
+  border-top: var(--rule);
 }
 
-/* Allow one full-width report to sit between otherwise compact rows. */
-.monitor-table > :is(thead, tbody), #report-row, #report-row > td {
+/* Let each row use the shared grid independently of its content. */
+.monitor-table > :is(thead, tbody) {
   display: block;
   padding: 0;
 }
@@ -763,20 +969,20 @@ summary {
   grid-template-columns: var(--columns);
   align-items: center;
   text-align: center;
-  min-height: 62px;
+  min-height: 64px;
 }
 
 /* Column names use a soft strip instead of repeated labels within the list. */
 .monitor-table > thead > tr {
-  background: var(--surface);
+  background: #f6f8fa;
   color: var(--muted);
-  min-height: 46px;
+  min-height: 44px;
   font-size: var(--caption);
 }
 
-/* Align the address heading with the host rather than the disclosure arrow. */
+/* Align the address heading with the host rather than the selection control. */
 .monitor-table > thead th:first-child {
-  padding-inline-start: 2.75rem;
+  padding-inline-start: 3.25rem;
   text-align: start;
 }
 
@@ -815,21 +1021,22 @@ summary {
   background-color: var(--surface);
 }
 
-/* The accent edge joins the chosen row to its expanded report. */
+/* A narrow edge and faint wash preserve contrast across the selected row. */
 .monitor.selected {
-  background: var(--selected);
+  background: #eff9f6;
   box-shadow: inset -3px 0 var(--accent);
 }
 
 /* Keep the focus outline inside the row even when the address wraps. */
-.disclosure:focus-visible {
+.choose:focus-visible {
   outline-offset: -2px;
 }
 
 /* The native button remains independently keyboard accessible from edit. */
-.disclosure, .disclosure:enabled:hover, .disclosure:enabled:active {
+.choose, .choose:enabled:hover, .choose:enabled:active {
   width: 100%;
-  padding: var(--s2);
+  padding: var(--s2) var(--s5);
+  gap: var(--s3);
   text-align: start;
   justify-content: flex-start;
   border: none;
@@ -838,15 +1045,21 @@ summary {
   box-shadow: none;
 }
 
-/* Use direction as a second signal for the expanded state. */
-.disclosure .icon {
-  color: var(--accent);
-  transition: transform var(--speed);
+/* A radio mark signals that the reports belong to just one monitor. */
+.radio {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  flex: none;
+  border: 1px solid var(--field-line);
+  background: var(--paper);
 }
 
-/* Point toward the details that belong to this record. */
-.selected .disclosure .icon {
-  transform: rotate(-90deg);
+/* Differentiate selection from availability, including without color. */
+.selected .radio {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3px white;
+  border-color: var(--accent);
 }
 
 /* Keep the technical ID beneath its address even when two hosts match. */
@@ -857,7 +1070,7 @@ summary {
   line-height: 1.55;
 }
 
-/* Show the host and truncate long paths in the collapsed overview. */
+/* Show the host and truncate long paths only in the list. */
 .address {
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -865,8 +1078,13 @@ summary {
   text-align: right;
 }
 
-/* Expansion and the receipt expose the full value for reading and copying. */
-.selected .address, #url-receipt .address {
+/* Keep technical identifiers separate from the prominent domain. */
+.address.technical {
+  font: 600 var(--control)/1.6 system-ui, sans-serif;
+}
+
+/* The server receipt must expose the address without requiring selection. */
+#url-receipt .address {
   white-space: normal;
   overflow-wrap: anywhere;
   user-select: text;
@@ -900,48 +1118,140 @@ summary {
   display: none;
 }
 
-/* Keep the explanation of how to open a row outside the data grid. */
-#selection-hint, .report-hint {
-  color: var(--muted);
-  font-size: var(--caption);
-  margin-top: var(--s4);
+/* Match the status legend to the colored dot inside each row label. */
+[data-status="up"] {
+  --state: var(--up);
+  --tint: #def3ea;
 }
 
-/* Keep the POST record separate and non-interactive when Prism omits it from GET. */
+/* Failure is detectable by text as well as the red marker. */
+[data-status="down"] {
+  --state: var(--down);
+  --tint: var(--negative);
+}
+
+/* Pending is distinct from a completed, unsuccessful check. */
+[data-status="pending"] {
+  --state: var(--pending);
+  --tint: #fff3d9;
+}
+
+/* The receipt is a read-only response without an edit action. */
+#url-receipt thead th:last-child {
+  visibility: hidden;
+}
+
+/* Keep POST results separate from selectable records. */
 #url-receipt .monitor-table {
   margin-top: var(--s3);
   background: var(--paper);
 }
 
-/* The receipt has no settings action. */
-#url-receipt .monitor-table > thead th:last-child {
-  visibility: hidden;
-}
-
-/* Keep the focus on the active URL while separating history from daily results. */
+/* The selected monitor and its two reports form one continuous workspace. */
 .reports {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  padding: var(--s5) var(--s6) var(--s6);
-  gap: var(--s6);
-  background: var(--surface);
-  box-shadow: inset -3px 0 var(--accent);
+  grid-template-columns: 24fr 40fr 36fr;
+  overflow: clip;
 }
 
-/* Share the available width even if a translated message or date is long. */
+/* Keep long content within each report column. */
 .reports section {
   min-width: 0;
+  padding: var(--s6);
 }
 
-/* Separate the two request scopes with a single fine line. */
-.reports section + section {
-  padding-inline-start: var(--s6);
+/* A single hairline separates independent reports. */
+.reports section:last-child {
   border-inline-start: var(--rule);
 }
 
-/* Only offer guidance before a request, never alongside errors or results. */
-.reports .message:empty + :empty + .report-hint {
+/* The selected service anchors both reports with the masthead color. */
+.inspector {
+  background: var(--navy);
+  color: white;
+}
+
+/* Keep the reference number distinct from the technical address. */
+.inspector .identifier {
+  font-family: var(--mono);
+  color: #c9d4de;
+  overflow-wrap: anywhere;
+}
+
+/* Long paths remain available for copying without displacing the reports. */
+#service-address {
   display: block;
+  margin-block: var(--s2) var(--s3);
+  max-height: 4.8em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: right;
+  color: var(--mint);
+  font: 500 var(--control)/1.6 system-ui, sans-serif;
+}
+
+/* Preserve the latest reading when a long list has scrolled out of view. */
+.reading {
+  margin-bottom: var(--s4);
+  color: #e0e8ed;
+  font-size: var(--small);
+}
+
+/* Keep status text light on dark and reuse the badge color for the dot. */
+.reading .status {
+  color: var(--tint);
+  background: none;
+  padding: 0;
+  font-weight: 500;
+}
+
+/* Light variants of the three signals contrast against the dark inspector. */
+.reading .status::before {
+  background: color-mix(in srgb, var(--state) 45%, var(--tint));
+}
+
+/* A divider connects the host to its settings and failure count. */
+.inspector dl {
+  border-top: 1px solid #40515e;
+  padding-top: var(--s4);
+  display: grid;
+  gap: var(--s2);
+  font-size: var(--small);
+}
+
+/* Keep each label and reading on opposite edges of the inspector. */
+.inspector dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s1);
+  color: #c9d4de;
+}
+
+/* Distinguish returned values from the surrounding labels. */
+.inspector dd {
+  color: white;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* Guidance disappears when the first response or error arrives. */
+.reports .message:empty + :empty + .report-hint {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  margin: var(--s8) auto 0;
+  max-width: 19rem;
+  gap: var(--s3);
+  font-size: var(--small);
+  color: var(--muted);
+}
+
+/* The line drawing identifies the operation without implying any result. */
+.report-hint .icon {
+  width: 2rem;
+  height: 2rem;
+  color: var(--field-line);
 }
 
 /* A completed, empty history has its own quiet state inside the report panel. */
@@ -952,6 +1262,23 @@ summary {
   align-items: center;
   justify-content: center;
   min-height: 5.5rem;
+}
+
+/* The list uses the same pulse as the header before any sites are registered. */
+#list-message[data-type="empty"] {
+  flex-direction: column;
+  text-align: center;
+  padding: var(--s8);
+  background: var(--canvas);
+  border: none;
+}
+
+/* The pulse is an identity mark independent of live status. */
+#list-message[data-type="empty"]::before {
+  width: 3rem;
+  height: 2.5rem;
+  color: var(--accent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='black' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M2 20h9l6-14 8 28 5-14h8'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 /* A muted bell distinguishes a quiet history from a pending network request. */
@@ -996,7 +1323,7 @@ summary {
 
 /* A prominent total anchors the two proportional bars to a specific date. */
 .totals {
-  margin-block: var(--s4) var(--s2);
+  margin-block: var(--s6) var(--s4);
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -1007,7 +1334,7 @@ summary {
 
 /* Distinguish the returned check count from individual results. */
 .total-count {
-  font-size: 1.625rem;
+  font-size: 2rem;
   line-height: 1.4;
   color: var(--ink);
 }
@@ -1023,7 +1350,7 @@ summary {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--s2) var(--s4);
+  gap: var(--s4);
   font-weight: 600;
 }
 
@@ -1041,7 +1368,7 @@ summary {
 /* Keep the unused portion visible without exaggerating small values. */
 .track {
   background: var(--line);
-  height: 0.625rem;
+  height: 0.875rem;
   border-radius: 3px;
   overflow: hidden;
 }
@@ -1057,7 +1384,7 @@ summary {
 /* Keep the alert columns stable even with a long timestamp. */
 .data-table {
   width: 100%;
-  margin-top: var(--s4);
+  margin-top: var(--s6);
   border-collapse: collapse;
   table-layout: fixed;
   text-align: center;
@@ -1066,12 +1393,13 @@ summary {
 
 /* Historical counts share one baseline across rows. */
 .data-table :is(th, td) {
-  padding: var(--s2) var(--s1);
+  padding: var(--s3) var(--s1);
   border-bottom: var(--rule);
 }
 
 /* Put units and historical context in the column headings. */
 .data-table th {
+  background: var(--canvas);
   font-weight: 500;
   color: var(--muted);
   font-size: var(--caption);
@@ -1080,7 +1408,13 @@ summary {
 /* Give the date and time enough room for a natural break. */
 .data-table :is(th, td):first-child {
   text-align: start;
-  width: 46%;
+  width: 47%;
+  padding-inline-start: var(--s3);
+}
+
+/* Let localized dates use the same Persian digit shapes as other UI text. */
+.data-table time {
+  font: 500 var(--small)/1.8 var(--ui);
 }
 
 /* The recorded failure count is the most important number in each event. */
@@ -1109,16 +1443,81 @@ summary {
   margin-top: var(--s1);
 }
 
-/* Tablet rows retain the latest readings, revealing settings on expansion. */
-@media (max-width: 67rem) {
-  /* Keep one fixed track per reading and let hostnames use the remaining space. */
-  .monitor-table {
-    --columns: minmax(0, 1fr) 8rem 5.5rem 8rem 7rem 5.5rem;
+/* At laptop widths give the report form a separate control line. */
+@media (max-width: 81rem) {
+  /* A full row prevents the action from breaking away from the date. */
+  #statistics-form {
+    width: 100%;
   }
 
-  /* Move configuration below the live columns only for the active row. */
+  /* Use the remaining measure for the calendar. */
+  #day {
+    flex: 1 1 8.5rem;
+  }
+}
+
+/* Tablet rows retain the latest readings, with settings in the inspector. */
+@media (max-width: 67rem) {
+  /* Leave the header navigation enough space alongside the account name. */
+  .page-header:has(nav:not([hidden])) {
+    column-gap: var(--s4);
+  }
+
+  /* Reduce gaps before reducing target size on touch devices. */
+  .page-header nav {
+    gap: var(--s4);
+  }
+
+  /* The compact gear retains a square touch target and its accessible name. */
+  nav:not([hidden]) + .account #open-settings {
+    min-width: 2.75rem;
+  }
+
+  /* Hide the caption only on the busier authenticated header. */
+  nav:not([hidden]) + .account #open-settings span {
+    display: none;
+  }
+
+  /* A smaller ring keeps the account limit visible on tablets. */
+  .total::after, #status-summary .total strong {
+    inset-inline-start: var(--s4);
+  }
+
+  /* Balance the four readings against the smaller gutters. */
+  #status-summary > div {
+    padding-inline: var(--s4);
+  }
+
+  /* Allow space for the ring beside the account limit. */
+  #status-summary .total {
+    --ring: 3.375rem;
+    padding-inline-start: 5.125rem;
+  }
+
+  /* Keep one fixed track per reading and let hostnames use the remaining space. */
+  .monitor-table {
+    --columns: minmax(0, 1fr) 8.25rem 5.25rem 7.25rem 7rem 5.25rem;
+  }
+
+  /* Spend the tablet's limited width on the hostname. */
+  .choose, .choose:enabled:hover, .choose:enabled:active {
+    padding-inline: var(--s2) 0;
+    gap: var(--s2);
+  }
+
+  /* Match the new start position of the host. */
+  .monitor-table > thead th:first-child {
+    padding-inline-start: 2.25rem;
+  }
+
+  /* Prefer a full host to a larger truncated name. */
+  .address.technical {
+    font-size: var(--small);
+  }
+
+  /* The inspector holds configuration for the current row. */
   .monitor-table > thead th:is(:nth-child(6), :nth-child(7)),
-  #url-list .monitor:not(.selected) td:is(:nth-child(6), :nth-child(7)) {
+  #url-list .monitor td:is(:nth-child(6), :nth-child(7)) {
     display: none;
   }
 
@@ -1142,40 +1541,167 @@ summary {
     font-size: var(--caption);
   }
 
-  /* Keep both reports in view on portrait tablets. */
+  /* The selected host spans both side-by-side reports. */
   .reports {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s4);
-    padding: var(--s4);
   }
 
-  /* Reduce separator gutters with the narrower columns. */
-  .reports section + section {
-    padding-inline-start: var(--s4);
+  /* Preserve adequate chart width at the tablet breakpoint. */
+  .reports section {
+    padding: var(--s5);
   }
 
-  /* Give the date its own row when the title and form no longer fit. */
-  #statistics-form {
-    width: 100%;
+  /* Keep the host and ID together even on wider tablets. */
+  .inspector {
+    grid-column: 1 / -1;
   }
 
-  /* Keep the date accessible with the available inline room. */
-  #day {
-    flex: 1 1 8.5rem;
+  /* Put all four facts on one line above the reports. */
+  .inspector dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  /* Align the label above its value for comparison. */
+  .inspector dl div {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
-/* Stack the row into identity, current health and optional settings on phones. */
-@media (max-width: 46rem) {
-  /* Let the status summary use the full width of a mobile viewport. */
-  #status-summary {
-    column-gap: var(--s4);
-    margin-bottom: var(--s2);
+/* Use two balanced columns above the reports at intermediate widths. */
+@media (min-width: 46.01rem) and (max-width: 67rem) {
+  /* Prevent a 32-character account name from displacing the gear and logout. */
+  #current-user {
+    max-width: 20vw;
+    padding-inline-end: var(--s2);
   }
 
-  /* Retain a little extra width for the pending label on small devices. */
-  #status-summary .status {
+  /* Keep the current reading adjacent to the host on the wider inspector. */
+  .inspector {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--s6);
+  }
+
+  /* Keep the ID beside the heading so it is easy to match to the table. */
+  .inspector > .section-header:first-child {
+    justify-content: flex-start;
+  }
+
+  /* Reserve the second line for the entire address. */
+  #service-address {
+    grid-column: 1;
+  }
+
+  /* Pair the status and code at the opposite edge of the inspector. */
+  .reading {
+    grid-area: 1 / 2 / 3 / 3;
+    flex-direction: column;
+    align-items: flex-end;
+    margin-bottom: var(--s3);
+  }
+
+  /* The four settings still span the full width of the selection. */
+  .inspector dl {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Keep a long username on the same line as the brand above phone widths. */
+@media (min-width: 36.01rem) and (max-width: 46rem) {
+  /* Navigation has its own line, leaving the remaining space for the account. */
+  #current-user {
+    max-width: 31vw;
+  }
+}
+
+/* Simplify in-page navigation before the account row runs out of space. */
+@media (max-width: 46rem) {
+  /* The phone header keeps navigation on its own baseline. */
+  .page-header nav {
+    grid-area: 3 / 1 / 4 / -1;
+    width: 100%;
+    order: 3;
+    justify-content: space-between;
+    min-height: 2.75rem;
+    padding-top: var(--s2);
+  }
+
+  /* Keep feedback beneath the actions when space is limited. */
+  #dashboard-message:not(:empty) {
+    order: 3;
+    width: 100%;
+  }
+
+  /* Maintain the primary rhythm on small screens. */
+  #dashboard {
+    gap: var(--s4);
+  }
+
+  /* A two-by-two matrix keeps all four status labels intact. */
+  #status-summary {
+    grid-template-columns: repeat(2, 1fr);
+    padding: 0;
+  }
+
+  /* Compact the summary without shrinking the reading labels. */
+  #status-summary > div {
+    padding: var(--s3);
+    font-size: var(--small);
+  }
+
+  /* Align the lower pair with the upper pair. */
+  #status-summary > div:nth-child(3) {
+    border-inline-start: none;
+  }
+
+  /* Keep the two sets of readings clearly separated. */
+  #status-summary > div:nth-child(n+3) {
+    border-top: var(--rule);
+  }
+
+  /* Leave room for a two-digit count and its meter. */
+  #status-summary strong {
+    font-size: 1.625rem;
+  }
+
+  /* Center the total at the start of the compact distribution. */
+  .total::after, #status-summary .total strong {
+    inset-inline-start: var(--s2);
+    font-size: var(--heading);
+  }
+
+  /* Leave enough room beside the ring for the Persian limit label. */
+  #status-summary .total {
+    --ring: 2.875rem;
+    padding-inline: 3.875rem var(--s1);
+  }
+
+  /* Keep the quota legible even when it wraps on narrow phones. */
+  #status-summary .total dd {
     font-size: 0.75rem;
+    line-height: 1.5;
+    margin-top: var(--s1);
+  }
+
+  /* Compact the meter without changing its scale. */
+  #status-summary [data-status] dd {
+    gap: var(--s2);
+  }
+
+  /* Match the heading insets to the phone row. */
+  #monitors > .section-header {
+    padding: var(--s4) var(--s3);
+  }
+
+  /* Let the shortcut align with the title on small screens. */
+  #urls-title {
+    font-size: var(--control);
+  }
+
+  /* Retain the full reports shortcut in the header navigation. */
+  #report-link {
+    display: none;
   }
 
   /* A single rule separates the first row from the actions. */
@@ -1219,7 +1745,7 @@ summary {
   }
 
   /* Preserve horizontal room for a complete short host. */
-  .disclosure, .disclosure:enabled:hover, .disclosure:enabled:active {
+  .choose, .choose:enabled:hover, .choose:enabled:active {
     padding-inline: 0;
     gap: var(--s1);
   }
@@ -1231,7 +1757,7 @@ summary {
 
   /* Fit the status dot and Persian label beside the HTTP code. */
   .monitor .status {
-    font-size: var(--caption);
+    padding-inline: var(--s1);
     gap: var(--s1);
   }
 
@@ -1259,8 +1785,8 @@ summary {
     font-size: 0.75rem;
   }
 
-  /* Allow only the expanded service to occupy a third line. */
-  #url-list .monitor:not(.selected) td:nth-child(5) {
+  /* The failure count is available directly below in the inspector. */
+  #url-list .monitor td:nth-child(5) {
     display: none;
   }
 
@@ -1282,12 +1808,20 @@ summary {
   /* Constrain each report to the selected row's width. */
   .reports {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Place settings and readings in pairs for narrow viewports. */
+  .inspector dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Keep data and controls aligned with the table. */
+  .reports section {
     padding: var(--s4) var(--s3);
   }
 
   /* The divider follows the vertical reading order on mobile. */
-  .reports section + section {
-    padding: var(--s4) 0 0;
+  .reports section:last-child {
     border-inline-start: none;
     border-top: var(--rule);
   }
@@ -1327,13 +1861,18 @@ summary {
 
 /* On narrow phones keep the address, date and alert actions on single lines. */
 @media (max-width: 24rem) {
-  /* Keep each status together even when the list reaches its limit. */
-  #status-summary {
-    column-gap: var(--s2);
+  /* Let the longest status fit beside the clock and HTTP label. */
+  .monitor {
+    grid-template-columns: 1.4fr 0.75fr 1.1fr;
+  }
+
+  /* Reclaim the dot's space for the full Persian label. */
+  .monitor .status::before {
+    display: none;
   }
 
   /* Preserve the full host and prioritize the Persian edit label over its icon. */
-  .address, .monitor .status {
+  .address.technical, .monitor .status {
     font-size: 0.75rem;
   }
 

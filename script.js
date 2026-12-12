@@ -27,8 +27,9 @@ const interval = urlForm.elements.interval_seconds;
 const threshold = urlForm.elements.failure_threshold;
 const monitoring = document.querySelector("#monitoring");
 const statusSummary = document.querySelector("#status-summary");
-const reportRow = document.querySelector("#report-row");
-const selectionHint = document.querySelector("#selection-hint");
+const navigation = document.querySelector(".page-header nav");
+const reports = document.querySelector("#reports");
+const reportLinks = document.querySelectorAll('a[href="#reports"]');
 const statisticsForm = document.querySelector("#statistics-form");
 const day = document.querySelector("#day");
 const statistics = reportControls("statistics");
@@ -198,14 +199,14 @@ function showDashboard() {
   currentUser.textContent = session.username;
   currentUser.hidden = false;
   logout.hidden = false;
-  dashboard.hidden = false;
+  navigation.hidden = dashboard.hidden = false;
   loadUrls();
 }
 
 function endSession(message, type = "success") {
   // Remove only this application's session. The server preference survives logout.
   session = null;
-  dashboard.hidden = true;
+  navigation.hidden = dashboard.hidden = true;
   clearUrls();
   currentUser.textContent = "";
   currentUser.hidden = true;
@@ -358,16 +359,21 @@ function lastCheck(value) {
   return time;
 }
 
+function showStatus(container, state) {
+  // Keep the row and the selected service in sync, even when they are far apart.
+  const label = container.querySelector(".status");
+  label.dataset.status = state ?? "";
+  label.textContent = statusLabels[state] ?? "";
+}
+
 function monitorRow(item, editable = true) {
-  // Duplicate addresses are valid. The numeric ID identifies each disclosure and edit.
+  // Duplicate addresses are valid. The numeric ID identifies the selected record.
   const row = document.querySelector("#url-row").content.firstElementChild.cloneNode(true);
   const address = row.querySelector(".address");
   address.textContent = item.url;
   address.title = item.url;
   row.querySelector(".monitor-id").textContent = item.id;
-  const status = row.querySelector(".status");
-  status.dataset.status = item.status;
-  status.textContent = statusLabels[item.status];
+  showStatus(row, item.status);
   row.querySelector(".interval").textContent = item.interval_seconds;
   row.querySelector(".threshold").textContent = item.failure_threshold;
   row.querySelector(".failures").textContent = item.consecutive_failures;
@@ -376,45 +382,60 @@ function monitorRow(item, editable = true) {
   code.classList.toggle("unchecked", item.last_status_code === null);
   row.querySelector(".last-check").append(lastCheck(item.last_checked_at));
 
-  const toggle = row.querySelector(".disclosure");
+  const choose = row.querySelector(".choose");
   const edit = row.querySelector(".edit");
   if (!editable) {
     // A POST receipt may describe a record that is absent from the current list.
-    toggle.replaceWith(row.querySelector(".identity"));
+    choose.replaceWith(row.querySelector(".identity"));
     edit.remove();
     return row;
   }
   row.dataset.id = item.id;
-  toggle.setAttribute("aria-label", `آمار و هشدارهای ${item.url}، شناسهٔ ${item.id}`);
+  choose.setAttribute("aria-label", `آمار و هشدارهای ${item.url}، شناسهٔ ${item.id}`);
   edit.setAttribute("aria-label", `ویرایش تنظیمات آدرس با شناسهٔ ${item.id}`);
   row.addEventListener("click", (event) => {
     // Editing and copying text must leave the current report context intact.
     if (edit.contains(event.target)) {
       openUrlForm(item);
     } else if (!event.detail || window.getSelection().isCollapsed) {
-      changeSelection(item.id === selectedId ? null : item.id);
-      // Closing a report above the clicked row can move its replacement off screen.
-      row.scrollIntoView({ block: "nearest" });
+      changeSelection(item);
+      if (event.detail) reports.scrollIntoView({ block: "nearest" });
     }
   });
   return row;
 }
 
+function renderSummary(counts) {
+  // The ring compares current service states, independently of daily check results.
+  const total = monitoredUrls.length;
+  const unit = total ? 100 / total : 0;
+  statusSummary.querySelector(".total strong").textContent = total;
+  for (const label of statusSummary.querySelectorAll("[data-status]")) {
+    const count = counts[label.dataset.status];
+    label.querySelector("strong").textContent = count;
+    label.style.setProperty("--share", count * unit + "%");
+  }
+  statusSummary.style.setProperty("--up-end", counts.up * unit + "%");
+  statusSummary.style.setProperty("--down-end", (counts.up + counts.down) * unit + "%");
+  statusSummary.classList.toggle("empty", !total);
+  statusSummary.hidden = false;
+}
+
 function renderUrls() {
-  // Count only statuses in this list response, independently of historical checks.
+  // Reuse the previous ID when available, even if the response order changes.
+  let selected = monitoredUrls[0];
   const counts = { up: 0, down: 0, pending: 0 };
-  urlList.replaceChildren(reportRow);
+  urlList.replaceChildren();
   for (const item of monitoredUrls) {
+    if (item.id === selectedId) selected = item;
     counts[item.status]++;
     urlList.append(monitorRow(item));
   }
-  for (const label of statusSummary.children) {
-    label.querySelector("strong").textContent = counts[label.dataset.status];
-  }
-  statusSummary.hidden = monitoring.hidden = !monitoredUrls.length;
-  changeSelection(selectedId);
+  renderSummary(counts);
+  monitoring.hidden = !monitoredUrls.length;
+  changeSelection(selected);
   if (!monitoredUrls.length) {
-    showMessage(listMessage, "هنوز آدرسی در فهرست نیست. برای شروع «افزودن آدرس» را انتخاب کنید.", "info");
+    showMessage(listMessage, "هنوز آدرسی در فهرست نیست. برای شروع «افزودن آدرس» را انتخاب کنید.", "empty");
   } else if (monitoredUrls.length >= urlLimit) {
     showMessage(listMessage, limitMessage, "info");
   } else {
@@ -427,6 +448,7 @@ function setListBusy(busy) {
   refreshUrls.disabled = busy;
   addUrl.disabled = busy || monitoredUrls.length >= urlLimit;
   urlList.inert = busy;
+  monitoring.setAttribute("aria-busy", String(busy));
   urlList.setAttribute("aria-busy", String(busy));
 }
 
@@ -466,7 +488,9 @@ function clearUrls() {
   statusSummary.hidden = monitoring.hidden = true;
   for (const count of statusSummary.querySelectorAll("strong")) count.textContent = "";
   editingUrl = null;
-  urlList.replaceChildren(reportRow);
+  urlList.replaceChildren();
+  statusSummary.removeAttribute("style");
+  for (const label of statusSummary.children) label.removeAttribute("style");
   setListBusy(false);
   clearReceipt();
   showMessage(listMessage, "");
@@ -582,7 +606,7 @@ async function submitUrl(event) {
   }
 }
 
-// Statistics and alerts share the expanded row, but have independent request lifetimes.
+// Statistics and alerts share one selected ID, but have independent request lifetimes.
 function reportControls(name) {
   // A selection change invalidates pending replies even if the user switches back.
   return {
@@ -608,28 +632,42 @@ function resetStatistics() {
   resetReport(statistics);
 }
 
-function changeSelection(id) {
-  // Preserve results on refresh or PATCH only if the selected ID still exists.
-  const row = id === null ? null : urlList.querySelector(`[data-id="${id}"]`);
-  const previous = urlList.querySelector(".selected");
-  if (previous) {
-    previous.classList.remove("selected");
-    previous.querySelector(".disclosure").setAttribute("aria-expanded", "false");
+function showMonitor(item) {
+  // Show the complete address here so table rows can stay compact even for long paths.
+  reports.querySelector(".identifier").textContent = item ? "#" + item.id : "";
+  document.querySelector("#service-address").textContent = item?.url ?? "";
+  document.querySelector("#cadence").textContent = item ? item.interval_seconds + " ثانیه" : "";
+  document.querySelector("#limit").textContent = item?.failure_threshold ?? "";
+  document.querySelector("#streak").textContent = item?.consecutive_failures ?? "";
+  showStatus(reports, item?.status);
+  const code = document.querySelector("#service-code");
+  code.textContent = "";
+  const registered = document.querySelector("#registered");
+  registered.textContent = "";
+  if (item) {
+    code.textContent = item.last_status_code === null ? "بررسی نشده" : "HTTP " + item.last_status_code;
+    const created = Date.parse(item.created_at);
+    registered.textContent = Number.isFinite(created) ? new Date(created).toISOString().slice(0, 10) + " UTC" : "نامشخص";
   }
-  const nextId = row ? id : null;
+}
+
+function changeSelection(item) {
+  // Retain reports on a same-ID refresh, but always update the service configuration.
+  const nextId = item?.id ?? null;
   if (nextId !== selectedId) {
     selectedId = nextId;
-    day.disabled = selectedId === null;
+    day.disabled = !item;
     resetStatistics();
     resetReport(alerts);
   }
-  reportRow.hidden = !row;
-  selectionHint.hidden = Boolean(row);
-  if (row) {
-    row.classList.add("selected");
-    row.querySelector(".disclosure").setAttribute("aria-expanded", "true");
-    row.after(reportRow);
+  for (const row of urlList.rows) {
+    const active = Number(row.dataset.id) === selectedId;
+    row.classList.toggle("selected", active);
+    row.querySelector(".choose").setAttribute("aria-pressed", String(active));
   }
+  reports.hidden = !item;
+  for (const link of reportLinks) link.hidden = !item;
+  showMonitor(item);
 }
 
 async function loadReport(report, endpoint, render) {
