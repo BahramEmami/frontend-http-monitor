@@ -29,6 +29,7 @@ const monitoring = document.querySelector("#monitoring");
 const statusSummary = document.querySelector("#status-summary");
 const navigation = document.querySelector(".page-header nav");
 const reports = document.querySelector("#reports");
+const editSelected = document.querySelector("#edit-selected");
 const reportLinks = document.querySelectorAll('a[href="#reports"]');
 const statisticsForm = document.querySelector("#statistics-form");
 const day = document.querySelector("#day");
@@ -406,18 +407,18 @@ function monitorRow(item, editable = true) {
 }
 
 function renderSummary(counts) {
-  // The ring compares current service states, independently of daily check results.
-  const total = monitoredUrls.length;
-  const unit = total ? 100 / total : 0;
-  statusSummary.querySelector(".total strong").textContent = total;
-  for (const label of statusSummary.querySelectorAll("[data-status]")) {
-    const count = counts[label.dataset.status];
-    label.querySelector("strong").textContent = count;
-    label.style.setProperty("--share", count * unit + "%");
+  // Each tick represents one available slot, never a historical health check.
+  statusSummary.querySelector(".total strong").textContent = monitoredUrls.length;
+  const capacity = statusSummary.querySelector(".capacity");
+  capacity.replaceChildren();
+  for (let index = 0; index < urlLimit; index++) {
+    const slot = document.createElement("span");
+    if (index < monitoredUrls.length) slot.className = "used";
+    capacity.append(slot);
   }
-  statusSummary.style.setProperty("--up-end", counts.up * unit + "%");
-  statusSummary.style.setProperty("--down-end", (counts.up + counts.down) * unit + "%");
-  statusSummary.classList.toggle("empty", !total);
+  for (const label of statusSummary.querySelectorAll("[data-status]")) {
+    label.querySelector("strong").textContent = counts[label.dataset.status];
+  }
   statusSummary.hidden = false;
 }
 
@@ -447,6 +448,7 @@ function setListBusy(busy) {
   // Do not allow edits against an old row while a refresh replaces the list.
   refreshUrls.disabled = busy;
   addUrl.disabled = busy || monitoredUrls.length >= urlLimit;
+  editSelected.disabled = busy;
   urlList.inert = busy;
   monitoring.setAttribute("aria-busy", String(busy));
   urlList.setAttribute("aria-busy", String(busy));
@@ -489,8 +491,7 @@ function clearUrls() {
   for (const count of statusSummary.querySelectorAll("strong")) count.textContent = "";
   editingUrl = null;
   urlList.replaceChildren();
-  statusSummary.removeAttribute("style");
-  for (const label of statusSummary.children) label.removeAttribute("style");
+  statusSummary.querySelector(".capacity").replaceChildren();
   setListBusy(false);
   clearReceipt();
   showMessage(listMessage, "");
@@ -591,7 +592,10 @@ async function submitUrl(event) {
       monitoredUrls[index] = result;
       renderUrls();
       showMessage(dashboardMessage, `تنظیمات آدرس با شناسهٔ ${result.id} به‌روز شد.`);
-      urlList.querySelector(`[data-id="${item.id}"] .edit`).focus();
+      // The inspector button survives rendering. Only the table button needs focus restored.
+      if (document.activeElement !== editSelected) {
+        urlList.querySelector(`[data-id="${item.id}"] .edit`).focus();
+      }
     } else {
       showMessage(dashboardMessage, `آدرس با شناسهٔ ${result.id} ثبت شد.`);
       urlReceipt.querySelector("tbody").append(monitorRow(result, false));
@@ -729,7 +733,11 @@ function renderStatistics(data, id) {
   if (total === 0) {
     for (const track of result.querySelectorAll(".track")) track.hidden = true;
   } else {
-    result.querySelector(".track .successful").style.width = `${100 * successful / total}%`;
+    const successShare = `${100 * successful / total}%`;
+    const ring = result.querySelector(".totals");
+    ring.style.setProperty("--success-share", successShare);
+    ring.style.setProperty("--reported", `${100 * (successful + failed) / total}%`);
+    result.querySelector(".track .successful").style.width = successShare;
     result.querySelector(".track .failed").style.width = `${100 * failed / total}%`;
   }
   statistics.output.append(result);
@@ -837,6 +845,14 @@ function initialize() {
   addUrl.addEventListener("click", () => {
     // A fresh registration starts with the form's defaults.
     openUrlForm(null);
+  });
+  editSelected.addEventListener("click", () => {
+    // Reuse the edit action for the current ID even if the table has been refreshed.
+    const selected = monitoredUrls.find((item) => {
+      // Duplicate URLs can refer to completely different settings.
+      return item.id === selectedId;
+    });
+    if (selected) openUrlForm(selected);
   });
   urlForm.addEventListener("submit", submitUrl);
   cancelUrl.addEventListener("click", () => {
