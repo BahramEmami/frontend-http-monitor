@@ -1,4 +1,6 @@
 const auth = document.querySelector("#auth");
+const authIntro = document.querySelector("#auth-intro");
+const loginIntro = authIntro.textContent;
 const authForm = document.querySelector("#auth-form");
 const { username, password } = authForm.elements;
 const authSubmit = document.querySelector("#auth-submit");
@@ -35,10 +37,6 @@ const statisticsForm = document.querySelector("#statistics-form");
 const day = document.querySelector("#day");
 const statistics = reportControls("statistics");
 const alerts = reportControls("alerts");
-const alertTime = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
-  dateStyle: "short", timeStyle: "medium", timeZone: "UTC", hourCycle: "h23"
-});
-
 const urlLimit = 20;
 const limitMessage = "حداکثر ۲۰ آدرس برای هر حساب قابل ثبت است.";
 const statusLabels = { up: "در دسترس", down: "خارج از دسترس", pending: "در انتظار بررسی" };
@@ -183,9 +181,9 @@ function switchAuthMode() {
 
   document.querySelector("#auth-title").textContent = registering
     ? "ایجاد حساب کاربری" : "ورود به حساب کاربری";
-  document.querySelector("#auth-description").textContent = registering
-    ? "برای ثبت‌نام، یک نام کاربری و رمز عبور انتخاب کنید."
-    : "برای ورود به داشبورد، اطلاعات حساب خود را وارد کنید.";
+  authIntro.textContent = registering ? "برای شروع پایش، نام کاربری و رمز عبور انتخاب کنید." : loginIntro;
+  document.querySelector("#name-help").hidden = !registering;
+  document.querySelector("#password-help").hidden = !registering;
   authSubmit.textContent = registering ? "ثبت‌نام" : "ورود به داشبورد";
   document.querySelector("#auth-question").textContent = registering
     ? "حساب کاربری دارید؟" : "حساب کاربری ندارید؟";
@@ -267,8 +265,8 @@ function startSession(data, name) {
   }
   session = nextSession;
   showDashboard();
-  showMessage(dashboardMessage, "با موفقیت وارد حساب خود شدید.");
-  logout.focus();
+  // The account name and dashboard confirm login without obscuring monitor failures.
+  document.querySelector("#monitors").focus();
 }
 
 // Registration and login
@@ -343,9 +341,9 @@ function isMonitor(item) {
     (item.last_checked_at === null || typeof item.last_checked_at === "string");
 }
 
-function lastCheck(value) {
+function utcTimestamp(value, missing = "بررسی نشده") {
   // Normalize timestamp offsets to the same UTC day as the statistics endpoint.
-  if (value === null) return "بررسی نشده";
+  if (value === null || value === undefined) return missing;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "نامشخص";
   const iso = date.toISOString();
@@ -353,10 +351,10 @@ function lastCheck(value) {
   time.dateTime = value;
   time.title = value;
   time.dir = "ltr";
-  time.textContent = iso.slice(11, 19);
+  const clock = iso.slice(11, 19);
   const dayLabel = document.createElement("span");
   dayLabel.textContent = iso.slice(0, 10);
-  time.append(" ", dayLabel);
+  time.append(dayLabel, " ", clock);
   return time;
 }
 
@@ -371,7 +369,14 @@ function monitorRow(item, editable = true) {
   // Duplicate addresses are valid. The numeric ID identifies the selected record.
   const row = document.querySelector("#url-row").content.firstElementChild.cloneNode(true);
   const address = row.querySelector(".address");
-  address.textContent = item.url;
+  // Keep the host prominent while preserving the original string for copying.
+  const protocol = document.createElement("span");
+  protocol.textContent = item.url.match(/^https?:\/\//i)?.[0] ?? "";
+  if (protocol.textContent && protocol.textContent.length < item.url.length) {
+    address.append(protocol, item.url.slice(protocol.textContent.length));
+  } else {
+    address.textContent = item.url;
+  }
   address.title = item.url;
   row.querySelector(".monitor-id").textContent = item.id;
   showStatus(row, item.status);
@@ -381,7 +386,7 @@ function monitorRow(item, editable = true) {
   const code = row.querySelector(".http-code");
   code.textContent = item.last_status_code ?? "بررسی نشده";
   code.classList.toggle("unchecked", item.last_status_code === null);
-  row.querySelector(".last-check").append(lastCheck(item.last_checked_at));
+  row.querySelector(".last-check").append(utcTimestamp(item.last_checked_at));
 
   const choose = row.querySelector(".choose");
   const edit = row.querySelector(".edit");
@@ -400,24 +405,24 @@ function monitorRow(item, editable = true) {
       openUrlForm(item);
     } else if (!event.detail || window.getSelection().isCollapsed) {
       changeSelection(item);
-      if (event.detail) reports.scrollIntoView({ block: "nearest" });
+      if (location.hash !== "#reports") location.hash = "reports";
+      reports.focus({ preventScroll: true });
+      reports.scrollIntoView({ block: "nearest" });
     }
   });
   return row;
 }
 
 function renderSummary(counts) {
-  // Each tick represents one available slot, never a historical health check.
+  // Unavailable states remain visible as counts without offering a dead shortcut.
   statusSummary.querySelector(".total strong").textContent = monitoredUrls.length;
-  const capacity = statusSummary.querySelector(".capacity");
-  capacity.replaceChildren();
-  for (let index = 0; index < urlLimit; index++) {
-    const slot = document.createElement("span");
-    if (index < monitoredUrls.length) slot.className = "used";
-    capacity.append(slot);
-  }
-  for (const label of statusSummary.querySelectorAll("[data-status]")) {
-    label.querySelector("strong").textContent = counts[label.dataset.status];
+  for (const button of statusSummary.querySelectorAll("button")) {
+    const count = counts[button.dataset.status];
+    button.querySelector("strong").textContent = count;
+    button.disabled = !count;
+    button.title = count ? "رفتن به اولین آدرس با این وضعیت" : "";
+    const status = statusLabels[button.dataset.status];
+    button.setAttribute("aria-label", `${count} آدرس ${status}. ${button.title}`);
   }
   statusSummary.hidden = false;
 }
@@ -436,7 +441,7 @@ function renderUrls() {
   monitoring.hidden = !monitoredUrls.length;
   changeSelection(selected);
   if (!monitoredUrls.length) {
-    showMessage(listMessage, "هنوز آدرسی در فهرست نیست. برای شروع «افزودن آدرس» را انتخاب کنید.", "empty");
+    showMessage(listMessage, "هنوز آدرسی برای پایش ثبت نکرده‌اید.", "empty");
   } else if (monitoredUrls.length >= urlLimit) {
     showMessage(listMessage, limitMessage, "info");
   } else {
@@ -450,6 +455,7 @@ function setListBusy(busy) {
   addUrl.disabled = busy || monitoredUrls.length >= urlLimit;
   editSelected.disabled = busy;
   urlList.inert = busy;
+  statusSummary.inert = busy;
   monitoring.setAttribute("aria-busy", String(busy));
   urlList.setAttribute("aria-busy", String(busy));
 }
@@ -464,6 +470,12 @@ async function loadUrls(created = null) {
     if (!Array.isArray(result) || !result.every(isMonitor)) throw new Error(invalidResponse);
     monitoredUrls = result;
     renderUrls();
+    // Refreshing the list does not run either report again.
+    for (const report of [statistics, alerts]) {
+      if (report.output.hasChildNodes() && !report.message.textContent) {
+        showMessage(report.message, "این گزارش پیش از آخرین به‌روزرسانی فهرست دریافت شده است.", "info");
+      }
+    }
     if (created) {
       urlReceipt.open = !result.some((item) => {
         // Avoid repeating the new record if it already appears in the list.
@@ -471,7 +483,10 @@ async function loadUrls(created = null) {
       });
     }
   } catch (error) {
-    if (owner === session) showMessage(listMessage, error.message, "error");
+    if (owner === session) {
+      const stale = !statusSummary.hidden ? " فهرست به‌روز نشد. اطلاعات قبلی نمایش داده می‌شود." : "";
+      showMessage(listMessage, error.message + stale, "error");
+    }
   } finally {
     if (owner === session) setListBusy(false);
   }
@@ -489,9 +504,9 @@ function clearUrls() {
   changeSelection(null);
   statusSummary.hidden = monitoring.hidden = true;
   for (const count of statusSummary.querySelectorAll("strong")) count.textContent = "";
+  for (const button of statusSummary.querySelectorAll("button")) button.removeAttribute("aria-label");
   editingUrl = null;
   urlList.replaceChildren();
-  statusSummary.querySelector(".capacity").replaceChildren();
   setListBusy(false);
   clearReceipt();
   showMessage(listMessage, "");
@@ -530,7 +545,7 @@ function urlRequestBody() {
     }
     const value = urlAddress.value;
     if (!/^https?:\/\/[^/]/.test(value) || /[\s\\]/.test(value) || !URL.canParse(value)) {
-      fieldError(urlAddress, urlMessage, "یک آدرس معتبر با پیشوند http:// یا https:// وارد کنید.");
+      fieldError(urlAddress, urlMessage, "یک آدرس معتبر با پیشوند HTTP یا HTTPS وارد کنید.");
       return null;
     }
     if (Array.from(value).length > 2048) {
@@ -642,6 +657,9 @@ function showMonitor(item) {
   document.querySelector("#service-address").textContent = item?.url ?? "";
   document.querySelector("#cadence").textContent = item ? item.interval_seconds + " ثانیه" : "";
   document.querySelector("#limit").textContent = item?.failure_threshold ?? "";
+  const checked = document.querySelector("#checked");
+  checked.replaceChildren();
+  if (item) checked.append(utcTimestamp(item.last_checked_at));
   document.querySelector("#streak").textContent = item?.consecutive_failures ?? "";
   showStatus(reports, item?.status);
   const code = document.querySelector("#service-code");
@@ -652,6 +670,16 @@ function showMonitor(item) {
     code.textContent = item.last_status_code === null ? "بررسی نشده" : "HTTP " + item.last_status_code;
     const created = Date.parse(item.created_at);
     registered.textContent = Number.isFinite(created) ? new Date(created).toISOString().slice(0, 10) + " UTC" : "نامشخص";
+  }
+}
+
+function updateNavigation() {
+  // An empty list has no report destination, even if a previous URL fragment points there.
+  const destination = location.hash === "#reports" && !reports.hidden ? "#reports"
+    : location.hash === "#monitors" ? "#monitors" : "#top";
+  for (const link of navigation.querySelectorAll("a")) {
+    if (link.hash === destination) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
   }
 }
 
@@ -671,6 +699,7 @@ function changeSelection(item) {
   }
   reports.hidden = !item;
   for (const link of reportLinks) link.hidden = !item;
+  updateNavigation();
   showMonitor(item);
 }
 
@@ -678,11 +707,14 @@ async function loadReport(report, endpoint, render) {
   // Keep the other report usable while this request is running.
   if (selectedId === null || report.button.disabled) return;
   const id = selectedId;
-  resetReport(report);
+  // Selection and date changes clear the output. Only a retry can keep its own result.
+  const previous = report.output.querySelector("time");
+  if (report === statistics && previous && previous.dateTime !== day.value) resetStatistics();
   const version = report.version;
   report.button.disabled = true;
   report.output.setAttribute("aria-busy", "true");
-  showMessage(report.message, "در حال دریافت اطلاعات…", "info");
+  const hasResult = report.output.hasChildNodes();
+  showMessage(report.message, hasResult ? "در حال به‌روزرسانی گزارش قبلی…" : "در حال دریافت اطلاعات…", "info");
   try {
     const result = await apiRequest(`/urls/${encodeURIComponent(id)}/${endpoint}`);
     if (version !== report.version) return;
@@ -690,7 +722,10 @@ async function loadReport(report, endpoint, render) {
     if (result === null) throw new Error("سرور اطلاعاتی برنگرداند. دوباره تلاش کنید.");
     render(result, id);
   } catch (error) {
-    if (version === report.version) showMessage(report.message, error.message, "error");
+    if (version === report.version) {
+      const stale = hasResult ? " گزارش به‌روز نشد. نتیجهٔ قبلی نمایش داده می‌شود." : "";
+      showMessage(report.message, error.message + stale, "error");
+    }
   } finally {
     if (version === report.version) {
       report.button.disabled = false;
@@ -734,28 +769,14 @@ function renderStatistics(data, id) {
     for (const track of result.querySelectorAll(".track")) track.hidden = true;
   } else {
     const successShare = `${100 * successful / total}%`;
-    const ring = result.querySelector(".totals");
-    ring.style.setProperty("--success-share", successShare);
-    ring.style.setProperty("--reported", `${100 * (successful + failed) / total}%`);
     result.querySelector(".track .successful").style.width = successShare;
     result.querySelector(".track .failed").style.width = `${100 * failed / total}%`;
   }
-  statistics.output.append(result);
+  statistics.output.replaceChildren(result);
   const notices = [];
   if (data.date !== day.value) notices.push("تاریخ پاسخ سرور با تاریخ انتخابی متفاوت است. تاریخ آمار را در نتیجه ببینید.");
   if (total === 0) notices.push("در این روز هیچ بررسی‌ای ثبت نشده است.");
   if (notices.length) showMessage(statistics.message, notices.join(" "), "info");
-}
-
-function alertTimestamp(value) {
-  // Localize the display while preserving the original timestamp and offset.
-  if (!value || !Number.isFinite(Date.parse(value))) return "نامشخص";
-  const time = document.createElement("time");
-  time.dateTime = value;
-  time.title = value;
-  time.dir = "ltr";
-  time.textContent = alertTime.format(new Date(value));
-  return time;
 }
 
 function alertTable(items) {
@@ -764,7 +785,7 @@ function alertTable(items) {
   const body = table.querySelector("tbody");
   for (const item of items) {
     const row = body.insertRow();
-    row.insertCell().append(alertTimestamp(item.created_at));
+    row.insertCell().append(utcTimestamp(item.created_at, "نامشخص"));
     row.insertCell().textContent = item.failure_count ?? "نامشخص";
     row.insertCell().textContent = item.failure_threshold ?? "نامشخص";
   }
@@ -778,10 +799,11 @@ function renderAlerts(items, id) {
     if (item?.url_id !== id) throw new Error("هشدارهای دریافتی مربوط به آدرس انتخابی نیستند.");
   }
   if (!items.length) {
+    alerts.output.replaceChildren();
     showMessage(alerts.message, "برای این آدرس هشداری ثبت نشده است.", "empty");
     return;
   }
-  alerts.output.append(alertTable(items));
+  alerts.output.replaceChildren(alertTable(items));
 }
 
 // Server configuration
@@ -824,6 +846,7 @@ function initialize() {
   // Keep submission disabled until the script can handle credentials safely.
   authForm.addEventListener("submit", submitAuth);
   authSubmit.disabled = false;
+  window.addEventListener("hashchange", updateNavigation);
   switchMode.addEventListener("click", switchAuthMode);
   settingsButton.addEventListener("click", openSettings);
   baseInput.form.addEventListener("submit", saveSettings);
@@ -836,16 +859,30 @@ function initialize() {
     // Alert history covers the whole monitoring period, independent of the day filter.
     loadReport(alerts, "alerts", renderAlerts);
   });
+  statusSummary.addEventListener("click", (event) => {
+    // The shortcut and inspector must reference the same record, even for duplicate URLs.
+    const button = event.target.closest("button");
+    if (!button || button.disabled) return;
+    const target = monitoredUrls.find((item) => {
+      // Preserve list order and choose the first matching service.
+      return item.status === button.dataset.status;
+    });
+    if (!target) return;
+    changeSelection(target);
+    urlList.querySelector(`[data-id="${target.id}"] .choose`).focus();
+  });
   refreshUrls.addEventListener("click", () => {
     // Manual refresh replaces earlier operation feedback with the current list.
     showMessage(dashboardMessage, "");
     clearReceipt();
     loadUrls();
   });
-  addUrl.addEventListener("click", () => {
-    // A fresh registration starts with the form's defaults.
-    openUrlForm(null);
-  });
+  for (const button of [addUrl, document.querySelector("#add-first")]) {
+    button.addEventListener("click", () => {
+      // The empty state and toolbar open the same registration form.
+      openUrlForm(null);
+    });
+  }
   editSelected.addEventListener("click", () => {
     // Reuse the edit action for the current ID even if the table has been refreshed.
     const selected = monitoredUrls.find((item) => {
