@@ -14,13 +14,15 @@ npx @stoplight/prism-cli mock http-monitor.yaml --port 4010
 python3 -m http.server 4178 --bind 127.0.0.1
 ```
 
-Open [Beacon](http://127.0.0.1:4178/) and sign in with `demo_user` and `example-password` to explore the OpenAPI examples. Prism serves example responses and does not persist monitor changes.
+Open [Beacon](http://127.0.0.1:4178/) and sign in with `demo_user` and `example-password` to explore the OpenAPI examples.
 
-Register or sign in, add up to 20 monitored URLs, and edit each monitor’s interval and failure threshold. Select a row to inspect its latest check, request statistics for a UTC date, or retrieve alert history. Reports are requested manually and belong to the selected monitor.
+Register or sign in, add up to 20 monitored URLs, and edit each monitor’s interval and failure threshold. Select a row to inspect its latest check, request statistics for a UTC date, or retrieve alert history. Reports are requested manually and belong to the selected monitor. Use `2026-12-05` to match the mock’s statistics example.
 
 Beacon uses `http://localhost:4010` by default. To connect a different API, open **تنظیمات سرور** in the header and save its base URL. The assignment's Go backend uses `http://localhost:8080`.
 
-The [published UI review](https://bahramemami.github.io/beacon-ui-review/) is a separate snapshot with in-browser sample data. This submission uses the configured API through Fetch and does not include that preview adapter. Prism does not perform real checks, generate alerts, or persist writes.
+Prism returns fixed OpenAPI examples and does not persist monitor changes, perform checks, or generate alerts. A successful add can show a receipt for a monitor that is absent from the refreshed list. Refreshing after an edit loads the original example values.
+
+The [published UI review](https://bahramemami.github.io/beacon-ui-review/) is a separate snapshot with in-browser sample data. This submission uses the configured API through Fetch and does not include that preview adapter.
 
 ## Fonts
 
