@@ -1,3 +1,8 @@
+import {
+  acknowledge, activeExpansion, expand, indicateOutcome, openDialog, readStatistics,
+  reveal, syncIndicator, transitionStatistics
+} from "./motion.js";
+
 const auth = document.querySelector("#auth");
 const authIntro = document.querySelector("#auth-intro");
 const loginIntro = authIntro.textContent;
@@ -37,7 +42,18 @@ const statisticsForm = document.querySelector("#statistics-form");
 const day = document.querySelector("#day");
 const statistics = reportControls("statistics");
 const alerts = reportControls("alerts");
+const serviceAddress = document.querySelector("#service-address");
+const expandAddress = document.querySelector("#expand-address");
+const nextFailure = document.querySelector("#next-failure");
+const encodeAddress = document.querySelector("#encode-address");
+const statusHint = document.querySelector("#status-hint");
+const dayPreview = document.querySelector("#day-preview");
+const dayFormat = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
+  day: "numeric", month: "long", year: "numeric", timeZone: "UTC"
+});
 const urlLimit = 20;
+let pendingWrite = null;
+let unsavedDraft = null;
 const limitMessage = "حداکثر ۲۰ آدرس برای هر حساب قابل ثبت است.";
 const statusLabels = { up: "در دسترس", down: "خارج از دسترس", pending: "در انتظار بررسی" };
 let monitoredUrls = [];
@@ -91,7 +107,9 @@ function apiError(response, data, path) {
   // Never reflect arbitrary error text from a request that contained a password.
   const detail = path !== "/login" && path !== "/users" && typeof data?.message === "string"
     ? data.message : "";
-  return new Error(translation || detail || `درخواست ناموفق بود (کد ${response.status}).`);
+  const error = new Error(translation || detail || `درخواست ناموفق بود (کد ${response.status}).`);
+  error.status = response.status;
+  return error;
 }
 
 async function readResponse(response) {
@@ -107,7 +125,7 @@ async function readResponse(response) {
   }
 }
 
-export async function apiRequest(path, { method = "GET", body } = {}) {
+export async function apiRequest(path, { method = "GET", body, signal } = {}) {
   // Only the two public endpoints opt out of the contract's Bearer requirement.
   path = "/" + path.replace(/^\/+/, "");
   const protectedRoute = path !== "/users" && path !== "/login";
@@ -125,6 +143,9 @@ export async function apiRequest(path, { method = "GET", body } = {}) {
     options.headers.Authorization = `Bearer ${activeSession.access_token}`;
   }
 
+  // A deadline also covers servers that send headers but never finish the body.
+  const deadline = AbortSignal.timeout(15000);
+  options.signal = signal ? AbortSignal.any([deadline, signal]) : deadline;
   let response;
   let data;
   try {
@@ -132,6 +153,7 @@ export async function apiRequest(path, { method = "GET", body } = {}) {
     // A protected 401 invalidates the session even if its body is unreadable.
     if (!protectedRoute || response.status !== 401) data = await readResponse(response);
   } catch (error) {
+    if (deadline.aborted) throw new Error("مهلت پاسخ سرور تمام شد. اتصال را بررسی کنید.");
     if (error instanceof TypeError) {
       throw new Error("ارتباط با سرور برقرار نشد. اتصال شبکه و آدرس سرور را بررسی کنید.");
     }
@@ -153,22 +175,46 @@ function showMessage(area, text, type = "success") {
   // Keep server-supplied values as plain text inside the live region.
   area.textContent = text;
   area.dataset.type = type;
+  if (text) acknowledge(area, type);
 }
 
-function fieldError(field, area, message) {
-  // Focus the first invalid field and associate it with its Persian explanation.
-  showMessage(area, message, "error");
-  field.setAttribute("aria-invalid", "true");
-  field.setAttribute("aria-errormessage", area.id);
-  field.focus();
+function clearFieldError(field) {
+  // Keep any hint or date preview that was associated before validation.
+  const note = document.getElementById(field.id + "-error");
+  if (!note) return;
+  field.removeAttribute("aria-invalid");
+  const hint = note.dataset.hint;
+  if (hint) field.setAttribute("aria-describedby", hint);
+  else field.removeAttribute("aria-describedby");
+  note.remove();
 }
 
 function clearFieldErrors(form) {
   // A previous validation failure must not describe a later submission.
-  for (const field of form.querySelectorAll("[aria-invalid]")) {
-    field.removeAttribute("aria-invalid");
-    field.removeAttribute("aria-errormessage");
+  for (const field of form.querySelectorAll("[aria-invalid]")) clearFieldError(field);
+}
+
+function showFieldErrors(area, errors) {
+  // Attach every explanation before moving focus so one pass covers the whole form.
+  if (!errors.length) return false;
+  for (const [field, message] of errors) {
+    clearFieldError(field);
+    const note = document.createElement("p");
+    note.id = field.id + "-error";
+    note.className = "field-error";
+    note.dataset.hint = field.getAttribute("aria-describedby") || "";
+    if (field === document.activeElement && errors.length === 1) note.setAttribute("role", "alert");
+    note.textContent = message;
+    if (field === day) statisticsForm.parentElement.after(note);
+    else field.after(note);
+    field.setAttribute("aria-invalid", "true");
+    field.setAttribute("aria-describedby", [note.dataset.hint, note.id].filter(Boolean).join(" "));
   }
+  const first = errors[0][0];
+  // Avoid reading the same explanation twice when the user submits with Enter.
+  showMessage(area, errors.length > 1 ? "موارد مشخص‌شده را اصلاح کنید." : "", "error");
+  first.focus();
+  return true;
 }
 
 function switchAuthMode() {
@@ -184,6 +230,13 @@ function switchAuthMode() {
   authIntro.textContent = registering ? "برای شروع پایش، نام کاربری و رمز عبور انتخاب کنید." : loginIntro;
   document.querySelector("#name-help").hidden = !registering;
   document.querySelector("#password-help").hidden = !registering;
+  if (registering) {
+    username.setAttribute("aria-describedby", "name-help");
+    password.setAttribute("aria-describedby", "password-help");
+  } else {
+    username.removeAttribute("aria-describedby");
+    password.removeAttribute("aria-describedby");
+  }
   authSubmit.textContent = registering ? "ثبت‌نام" : "ورود به داشبورد";
   document.querySelector("#auth-question").textContent = registering
     ? "حساب کاربری دارید؟" : "حساب کاربری ندارید؟";
@@ -195,10 +248,11 @@ function showDashboard() {
   // A restored session uses the same view as a new login.
   authForm.reset();
   auth.hidden = true;
-  currentUser.textContent = session.username;
+  currentUser.textContent = currentUser.title = session.username;
   currentUser.hidden = false;
   logout.hidden = false;
   navigation.hidden = dashboard.hidden = false;
+  syncIndicator(navigation);
   loadUrls();
 }
 
@@ -207,10 +261,11 @@ function endSession(message, type = "success") {
   session = null;
   navigation.hidden = dashboard.hidden = true;
   clearUrls();
-  currentUser.textContent = "";
+  currentUser.textContent = currentUser.title = "";
   currentUser.hidden = true;
   logout.hidden = true;
   for (const form of dashboard.querySelectorAll("form")) form.reset();
+  dayPreview.textContent = "";
   showMessage(dashboardMessage, "");
   auth.hidden = false;
   authForm.reset();
@@ -273,17 +328,14 @@ function startSession(data, name) {
 function validCredentials() {
   // Validate without trimming or changing case in either credential.
   clearFieldErrors(authForm);
+  const errors = [];
   if (!usernamePattern.test(username.value)) {
-    fieldError(username, authMessage, "نام کاربری باید ۳ تا ۳۲ نویسه و فقط شامل حروف انگلیسی، عدد و زیرخط (_) باشد.");
-    return false;
+    errors.push([username, "۳ تا ۳۲ نویسه وارد کنید. فقط حروف انگلیسی، عدد و زیرخط (_) مجاز است."]);
   }
   // Count Unicode characters rather than UTF-16 code units.
   const length = Array.from(password.value).length;
-  if (length < 8 || length > 64) {
-    fieldError(password, authMessage, "رمز عبور باید بین ۸ تا ۶۴ نویسه باشد.");
-    return false;
-  }
-  return true;
+  if (length < 8 || length > 64) errors.push([password, "رمز عبور باید بین ۸ تا ۶۴ نویسه باشد."]);
+  return !showFieldErrors(authMessage, errors);
 }
 
 function setAuthBusy(busy) {
@@ -328,6 +380,7 @@ async function submitAuth(event) {
     showMessage(authMessage, error.message, "error");
   } finally {
     setAuthBusy(false);
+    if (!auth.hidden && document.activeElement === document.body) authSubmit.focus();
   }
 }
 
@@ -365,17 +418,45 @@ function showStatus(container, state) {
   label.textContent = statusLabels[state] ?? "";
 }
 
+function missingStatusCode(item) {
+  // A connection failure can have a check time without an HTTP response.
+  return item.last_checked_at === null ? "بررسی نشده" : "بدون کد HTTP";
+}
+
+function inspectMonitor(item) {
+  // Row activation and outage traversal share the same focus and report context.
+  changeSelection(item);
+  if (location.hash !== "#reports") location.hash = "reports";
+  reports.focus({ preventScroll: true });
+  reports.scrollIntoView({ block: "nearest" });
+}
+
+function failedMonitors() {
+  // Preserve the API order and treat identical addresses as separate records.
+  return monitoredUrls.filter(item => {
+    // Pending services must not enter the outage sequence.
+    return item.status === "down";
+  });
+}
+
 function monitorRow(item, editable = true) {
   // Duplicate addresses are valid. The numeric ID identifies the selected record.
   const row = document.querySelector("#url-row").content.firstElementChild.cloneNode(true);
   const address = row.querySelector(".address");
-  // Keep the host prominent while preserving the original string for copying.
+  // Split the literal value, keeping case, port and signed query parameters intact.
+  const [, scheme, host, path] = item.url.match(/^(https?:\/\/)([^/?#]+)(.*)$/i) || [];
   const protocol = document.createElement("span");
-  protocol.textContent = item.url.match(/^https?:\/\//i)?.[0] ?? "";
-  if (protocol.textContent && protocol.textContent.length < item.url.length) {
-    address.append(protocol, item.url.slice(protocol.textContent.length));
-  } else {
-    address.textContent = item.url;
+  protocol.textContent = scheme || "";
+  address.append(protocol, host || item.url);
+  if (path) {
+    // The final path segment often distinguishes endpoints on the same host.
+    const tail = document.createElement("span");
+    tail.className = "endpoint";
+    const literal = document.createElement("bdi");
+    literal.dir = "ltr";
+    literal.textContent = path;
+    tail.append(literal);
+    address.after(tail);
   }
   address.title = item.url;
   row.querySelector(".monitor-id").textContent = item.id;
@@ -384,7 +465,10 @@ function monitorRow(item, editable = true) {
   row.querySelector(".threshold").textContent = item.failure_threshold;
   row.querySelector(".failures").textContent = item.consecutive_failures;
   const code = row.querySelector(".http-code");
-  code.textContent = item.last_status_code ?? "بررسی نشده";
+  code.textContent = item.last_status_code ?? missingStatusCode(item);
+  if (item.last_status_code === null && item.last_checked_at !== null) {
+    row.querySelector(".mobile-label").hidden = true;
+  }
   code.classList.toggle("unchecked", item.last_status_code === null);
   row.querySelector(".last-check").append(utcTimestamp(item.last_checked_at));
 
@@ -397,17 +481,15 @@ function monitorRow(item, editable = true) {
     return row;
   }
   row.dataset.id = item.id;
-  choose.setAttribute("aria-label", `آمار و هشدارهای ${item.url}، شناسهٔ ${item.id}`);
+  // Native contents include the visible #ID and follow the active breakpoint.
+  choose.setAttribute("aria-description", "مشاهدهٔ آمار و هشدارها");
   edit.setAttribute("aria-label", `ویرایش تنظیمات آدرس با شناسهٔ ${item.id}`);
   row.addEventListener("click", (event) => {
     // Editing and copying text must leave the current report context intact.
     if (edit.contains(event.target)) {
-      openUrlForm(item);
+      openUrlForm(item, edit);
     } else if (!event.detail || window.getSelection().isCollapsed) {
-      changeSelection(item);
-      if (location.hash !== "#reports") location.hash = "reports";
-      reports.focus({ preventScroll: true });
-      reports.scrollIntoView({ block: "nearest" });
+      inspectMonitor(item);
     }
   });
   return row;
@@ -421,9 +503,9 @@ function renderSummary(counts) {
     button.querySelector("strong").textContent = count;
     button.disabled = !count;
     button.title = count ? "رفتن به اولین آدرس با این وضعیت" : "";
-    const status = statusLabels[button.dataset.status];
-    button.setAttribute("aria-label", `${count} آدرس ${status}. ${button.title}`);
+    button.setAttribute("aria-description", button.title);
   }
+  statusHint.hidden = monitoredUrls.length < 2;
   statusSummary.hidden = false;
 }
 
@@ -451,9 +533,12 @@ function renderUrls() {
 
 function setListBusy(busy) {
   // Do not allow edits against an old row while a refresh replaces the list.
-  refreshUrls.disabled = busy;
+  // Keep the keyboard anchor while rejecting repeated requests in the click handler.
+  refreshUrls.disabled = false;
+  refreshUrls.setAttribute("aria-disabled", String(busy));
   addUrl.disabled = busy || monitoredUrls.length >= urlLimit;
   editSelected.disabled = busy;
+  nextFailure.disabled = busy;
   urlList.inert = busy;
   statusSummary.inert = busy;
   monitoring.setAttribute("aria-busy", String(busy));
@@ -463,6 +548,7 @@ function setListBusy(busy) {
 async function loadUrls(created = null) {
   // A fresh list can differ from the POST response, especially on the mock server.
   const owner = session;
+  const firstResult = statusSummary.hidden;
   setListBusy(true);
   showMessage(listMessage, "در حال دریافت فهرست آدرس‌ها…", "info");
   try {
@@ -470,6 +556,8 @@ async function loadUrls(created = null) {
     if (!Array.isArray(result) || !result.every(isMonitor)) throw new Error(invalidResponse);
     monitoredUrls = result;
     renderUrls();
+    if (firstResult) reveal(monitoring.hidden ? listMessage.parentElement : monitoring);
+    else indicateOutcome(refreshUrls, "success");
     // Refreshing the list does not run either report again.
     for (const report of [statistics, alerts]) {
       if (report.output.hasChildNodes() && !report.message.textContent) {
@@ -481,11 +569,14 @@ async function loadUrls(created = null) {
         // Avoid repeating the new record if it already appears in the list.
         return item.id === created.id;
       });
+      urlReceipt.querySelector(".receipt-note").textContent = urlReceipt.open
+        ? "این شناسه هنوز در فهرست نیست و در شمارش بالا نیامده است. پیش از ثبت دوباره، فهرست را به‌روز کنید." : "";
     }
   } catch (error) {
     if (owner === session) {
       const stale = !statusSummary.hidden ? " فهرست به‌روز نشد. اطلاعات قبلی نمایش داده می‌شود." : "";
       showMessage(listMessage, error.message + stale, "error");
+      indicateOutcome(refreshUrls, "error");
     }
   } finally {
     if (owner === session) setListBusy(false);
@@ -495,6 +586,7 @@ async function loadUrls(created = null) {
 function clearReceipt() {
   // Receipts belong to one operation and should not outlive the session.
   urlReceipt.hidden = true;
+  urlReceipt.querySelector(".receipt-note").textContent = "";
   urlReceipt.querySelector("tbody").replaceChildren();
 }
 
@@ -504,7 +596,9 @@ function clearUrls() {
   changeSelection(null);
   statusSummary.hidden = monitoring.hidden = true;
   for (const count of statusSummary.querySelectorAll("strong")) count.textContent = "";
-  for (const button of statusSummary.querySelectorAll("button")) button.removeAttribute("aria-label");
+  statusHint.hidden = true;
+  pendingWrite?.abort();
+  pendingWrite = unsavedDraft = null;
   editingUrl = null;
   urlList.replaceChildren();
   setListBusy(false);
@@ -512,58 +606,74 @@ function clearUrls() {
   showMessage(listMessage, "");
   urlDialog.close();
   urlForm.reset();
+  clearFieldErrors(urlForm);
   showMessage(urlMessage, "");
   setUrlBusy(false);
 }
 
 // Registration and editing use the same dialog and numeric constraints.
-function openUrlForm(item) {
+function openUrlForm(item, opener) {
   // Only creation accepts a new address. Edits keep the URL and history intact.
   editingUrl = item;
   urlForm.reset();
   clearFieldErrors(urlForm);
   showMessage(urlMessage, "");
+  encodeAddress.hidden = true;
   document.querySelector("#url-title").textContent = item ? "ویرایش تنظیمات پایش" : "افزودن آدرس";
   if (item) {
     urlAddress.value = item.url;
     interval.value = item.interval_seconds;
     threshold.value = item.failure_threshold;
   }
+  // An interrupted write can have succeeded. Restore the draft only for its own ID.
+  if (unsavedDraft && unsavedDraft.id === (item?.id ?? null)) {
+    if (!item) urlAddress.value = unsavedDraft.address;
+    interval.value = unsavedDraft.interval;
+    threshold.value = unsavedDraft.threshold;
+    showMessage(urlMessage, "این پیش‌نویس از تلاش قبلی است. پیش از ارسال دوباره، فهرست را بررسی کنید.", "info");
+    unsavedDraft = null;
+  }
   setUrlBusy(false);
-  urlDialog.showModal();
-  (item ? interval : urlAddress).focus();
+  openDialog(urlDialog, opener, item ? interval : urlAddress);
+}
+
+function addressError(value) {
+  // The contract requires a URI. Never silently normalize an already signed URL.
+  if (!/^https?:\/\/[^/]/.test(value) || /[\s\\]/.test(value) || !URL.canParse(value)) {
+    return "یک آدرس معتبر با پیشوند \u2066http://\u2069 یا \u2066https://\u2069 وارد کنید.";
+  }
+  if (Array.from(value).length > 2048) return "آدرس نباید بیش از ۲۰۴۸ نویسه باشد.";
+  if (/%(?![\da-f]{2})/i.test(value)) return "پس از علامت درصد دو رقم مبنای ۱۶ وارد کنید، مانند \u2066%20\u2069.";
+  if (/[^\x21-\x7e]|[<>"\x60{}|^]/.test(value)) {
+    encodeAddress.hidden = false;
+    return "بخشی از آدرس باید کدگذاری شود. پس از تبدیل، آدرس را بررسی کنید.";
+  }
+  return "";
 }
 
 function urlRequestBody() {
-  // Validate the original string, without rewriting it or checking for duplicates.
+  // Build the payload only after every visible field has been checked.
   clearFieldErrors(urlForm);
+  encodeAddress.hidden = true;
+  const errors = [];
   const body = {};
   if (!editingUrl) {
     if (monitoredUrls.length >= urlLimit) {
       showMessage(urlMessage, limitMessage, "error");
       return null;
     }
-    const value = urlAddress.value;
-    if (!/^https?:\/\/[^/]/.test(value) || /[\s\\]/.test(value) || !URL.canParse(value)) {
-      fieldError(urlAddress, urlMessage, "یک آدرس معتبر با پیشوند HTTP یا HTTPS وارد کنید.");
-      return null;
-    }
-    if (Array.from(value).length > 2048) {
-      fieldError(urlAddress, urlMessage, "آدرس نباید بیش از ۲۰۴۸ نویسه باشد.");
-      return null;
-    }
-    body.url = value;
+    const problem = addressError(urlAddress.value);
+    if (problem) errors.push([urlAddress, problem]);
+    body.url = urlAddress.value;
   }
-
   // Native range and step checks reject blanks and fractions while allowing zero.
   if (!interval.validity.valid || !Number.isInteger(interval.valueAsNumber)) {
-    fieldError(interval, urlMessage, "بازهٔ پایش باید عدد صحیحی بین ۳۰ و ۳۰۰ ثانیه باشد.");
-    return null;
+    errors.push([interval, "عدد صحیح از ۳۰ تا ۳۰۰ وارد کنید."]);
   }
   if (!threshold.validity.valid || !Number.isInteger(threshold.valueAsNumber)) {
-    fieldError(threshold, urlMessage, "آستانهٔ خطا باید عدد صحیحی بین ۰ و ۱۰۰ باشد.");
-    return null;
+    errors.push([threshold, "عدد صحیح از ۰ تا ۱۰۰ وارد کنید."]);
   }
+  if (showFieldErrors(urlMessage, errors)) return null;
   for (const field of [interval, threshold]) {
     if (field.valueAsNumber !== editingUrl?.[field.name]) body[field.name] = field.valueAsNumber;
   }
@@ -577,10 +687,41 @@ function urlRequestBody() {
 function setUrlBusy(busy) {
   // Keep the submitted values visible while the server decides the result.
   urlForm.setAttribute("aria-busy", String(busy));
-  saveUrl.disabled = cancelUrl.disabled = busy;
+  cancelUrl.textContent = busy ? "توقف انتظار" : "انصراف";
+  if (busy && document.activeElement === saveUrl) cancelUrl.focus();
+  saveUrl.disabled = busy;
   interval.readOnly = threshold.readOnly = busy;
   urlAddress.readOnly = busy || Boolean(editingUrl);
   saveUrl.textContent = busy ? "در حال ذخیره…" : (editingUrl ? "ذخیرهٔ تغییرات" : "ثبت آدرس");
+}
+
+function reportSave(item, body, result) {
+  // Distinguish an accepted request from a response confirming the exact settings.
+  const differences = [];
+  if (body.url && body.url !== result.url) {
+    differences.push(`آدرس درخواستی ⁦${body.url}⁩، پاسخ سرور ⁦${result.url}⁩`);
+  }
+  for (const [key, label] of [["interval_seconds", "بازه (ثانیه)"], ["failure_threshold", "آستانه"]]) {
+    if (Object.hasOwn(body, key) && body[key] !== result[key]) {
+      differences.push(`${label} درخواستی ${body[key]}، پاسخ سرور ${result[key]}`);
+    }
+  }
+  if (differences.length) {
+    showMessage(dashboardMessage, `پاسخ سرور برای شناسهٔ ${result.id} با درخواست شما متفاوت است. ${differences.join("؛ ")}. فهرست را دوباره بررسی کنید.`, "warning");
+  } else {
+    showMessage(dashboardMessage, item ? `تنظیمات آدرس با شناسهٔ ${result.id} به‌روز شد.` : `آدرس با شناسهٔ ${result.id} ثبت شد.`);
+  }
+}
+
+function uncertainWrite(item, reason) {
+  // Stopping the browser request cannot undo a server write. Do not replay it.
+  unsavedDraft = {
+    id: item?.id ?? null, address: urlAddress.value,
+    interval: interval.value, threshold: threshold.value
+  };
+  urlDialog.close();
+  showMessage(dashboardMessage, reason + " نتیجهٔ ذخیره مشخص نیست. پیش از ارسال دوباره، فهرست را به‌روز کنید.", "warning");
+  refreshUrls.focus();
 }
 
 async function submitUrl(event) {
@@ -592,36 +733,47 @@ async function submitUrl(event) {
   const owner = session;
   const item = editingUrl;
   const path = item ? `/urls/${encodeURIComponent(item.id)}` : "/urls";
+  pendingWrite = new AbortController();
   setUrlBusy(true);
   showMessage(urlMessage, "");
   try {
-    const result = await apiRequest(path, { method: item ? "PATCH" : "POST", body });
+    const result = await apiRequest(path, { method: item ? "PATCH" : "POST", body, signal: pendingWrite.signal });
     if (!isMonitor(result) || (item && (item.id !== result.id || item.url !== result.url))) {
       throw new Error(invalidResponse);
     }
+    pendingWrite = null;
     urlDialog.close();
     clearReceipt();
+    reportSave(item, body, result);
     if (item) {
       // The full PATCH response is authoritative, including previous check history.
       const index = monitoredUrls.indexOf(item);
       monitoredUrls[index] = result;
       renderUrls();
-      showMessage(dashboardMessage, `تنظیمات آدرس با شناسهٔ ${result.id} به‌روز شد.`);
       // The inspector button survives rendering. Only the table button needs focus restored.
       if (document.activeElement !== editSelected) {
         urlList.querySelector(`[data-id="${item.id}"] .edit`).focus();
       }
     } else {
-      showMessage(dashboardMessage, `آدرس با شناسهٔ ${result.id} ثبت شد.`);
+      refreshUrls.focus({ preventScroll: true });
       urlReceipt.querySelector("tbody").append(monitorRow(result, false));
       urlReceipt.hidden = false;
       urlReceipt.open = true;
       await loadUrls(result);
     }
   } catch (error) {
-    if (owner === session) showMessage(urlMessage, error.message, "error");
+    if (owner !== session) return;
+    if (!error.status) {
+      uncertainWrite(item, error.name === "AbortError" ? "انتظار متوقف شد." : error.message);
+    } else {
+      showMessage(urlMessage, error.message, "error");
+    }
   } finally {
-    if (owner === session) setUrlBusy(false);
+    if (owner === session) {
+      pendingWrite = null;
+      setUrlBusy(false);
+      if (urlDialog.open && document.activeElement === cancelUrl) saveUrl.focus();
+    }
   }
 }
 
@@ -642,19 +794,45 @@ function resetReport(report) {
   report.output.replaceChildren();
   report.output.setAttribute("aria-busy", "false");
   report.button.disabled = selectedId === null;
+  report.button.removeAttribute("aria-disabled");
   showMessage(report.message, "");
+}
+
+function previewDay() {
+  // Read the native date as UTC even if a browser restored it without an input event.
+  dayPreview.textContent = day.valueAsDate && day.validity.valid
+    ? dayFormat.format(day.valueAsDate) : "";
 }
 
 function resetStatistics() {
   // The selected date has no bearing on the complete alert history.
+  previewDay();
   clearFieldErrors(statisticsForm);
   resetReport(statistics);
 }
 
+function setAddressExpanded(expanded) {
+  activeExpansion(serviceAddress)?.cancel();
+  // A clipped preview cannot carry an inner scroll position to another service.
+  expandAddress.setAttribute("aria-expanded", String(expanded));
+  expandAddress.textContent = expanded ? "نمایش کوتاه‌تر" : "نمایش آدرس کامل";
+  serviceAddress.classList.toggle("expanded", expanded);
+}
+
+function updateAddressControl() {
+  // Keep the focused toggle available while the preview is resizing.
+  if (activeExpansion(serviceAddress)) return;
+  // Firefox includes a few pixels of glyph overhang even for a single line.
+  expandAddress.hidden = !serviceAddress.classList.contains("expanded") &&
+    serviceAddress.scrollHeight <= serviceAddress.clientHeight + 4;
+}
+
 function showMonitor(item) {
-  // Show the complete address here so table rows can stay compact even for long paths.
+  // The inspector provides the full address even when the list shortens a path.
   reports.querySelector(".identifier").textContent = item ? "#" + item.id : "";
-  document.querySelector("#service-address").textContent = item?.url ?? "";
+  serviceAddress.textContent = item?.url ?? "";
+  reports.classList.toggle("single", monitoredUrls.length === 1);
+  nextFailure.hidden = item?.status !== "down" || failedMonitors().length < 2;
   document.querySelector("#cadence").textContent = item ? item.interval_seconds + " ثانیه" : "";
   document.querySelector("#limit").textContent = item?.failure_threshold ?? "";
   const checked = document.querySelector("#checked");
@@ -667,7 +845,8 @@ function showMonitor(item) {
   const registered = document.querySelector("#registered");
   registered.textContent = "";
   if (item) {
-    code.textContent = item.last_status_code === null ? "بررسی نشده" : "HTTP " + item.last_status_code;
+    code.textContent = item.last_status_code === null ? missingStatusCode(item) : "HTTP " + item.last_status_code;
+    code.dir = item.last_status_code === null ? "rtl" : "ltr";
     const created = Date.parse(item.created_at);
     registered.textContent = Number.isFinite(created) ? new Date(created).toISOString().slice(0, 10) + " UTC" : "نامشخص";
   }
@@ -681,6 +860,7 @@ function updateNavigation() {
     if (link.hash === destination) link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");
   }
+  syncIndicator(navigation);
 }
 
 function changeSelection(item) {
@@ -688,6 +868,7 @@ function changeSelection(item) {
   const nextId = item?.id ?? null;
   if (nextId !== selectedId) {
     selectedId = nextId;
+    setAddressExpanded(false);
     day.disabled = !item;
     resetStatistics();
     resetReport(alerts);
@@ -701,17 +882,18 @@ function changeSelection(item) {
   for (const link of reportLinks) link.hidden = !item;
   updateNavigation();
   showMonitor(item);
+  updateAddressControl();
 }
 
 async function loadReport(report, endpoint, render) {
   // Keep the other report usable while this request is running.
-  if (selectedId === null || report.button.disabled) return;
+  if (selectedId === null || report.button.getAttribute("aria-disabled") === "true") return;
   const id = selectedId;
   // Selection and date changes clear the output. Only a retry can keep its own result.
   const previous = report.output.querySelector("time");
   if (report === statistics && previous && previous.dateTime !== day.value) resetStatistics();
   const version = report.version;
-  report.button.disabled = true;
+  report.button.setAttribute("aria-disabled", "true");
   report.output.setAttribute("aria-busy", "true");
   const hasResult = report.output.hasChildNodes();
   showMessage(report.message, hasResult ? "در حال به‌روزرسانی گزارش قبلی…" : "در حال دریافت اطلاعات…", "info");
@@ -721,14 +903,17 @@ async function loadReport(report, endpoint, render) {
     showMessage(report.message, "");
     if (result === null) throw new Error("سرور اطلاعاتی برنگرداند. دوباره تلاش کنید.");
     render(result, id);
+    if (report !== statistics) reveal(report.output);
+    indicateOutcome(report.button, "success");
   } catch (error) {
     if (version === report.version) {
       const stale = hasResult ? " گزارش به‌روز نشد. نتیجهٔ قبلی نمایش داده می‌شود." : "";
       showMessage(report.message, error.message + stale, "error");
+      indicateOutcome(report.button, "error");
     }
   } finally {
     if (version === report.version) {
-      report.button.disabled = false;
+      report.button.removeAttribute("aria-disabled");
       report.output.setAttribute("aria-busy", "false");
     }
   }
@@ -737,12 +922,13 @@ async function loadReport(report, endpoint, render) {
 function requestStatistics(event) {
   // Send the calendar string directly. Converting through local time can shift the day.
   event.preventDefault();
-  if (statistics.button.disabled) return;
+  if (statistics.button.disabled || statistics.button.getAttribute("aria-disabled") === "true") return;
   if (!day.validity.valid || !/^\d{4}-\d{2}-\d{2}$/.test(day.value)) {
     resetStatistics();
-    fieldError(day, statistics.message, "یک تاریخ معتبر برای دریافت آمار انتخاب کنید.");
+    showFieldErrors(statistics.message, [[day, "یک تاریخ معتبر برای دریافت آمار انتخاب کنید."]]);
     return;
   }
+  previewDay();
   const query = new URLSearchParams({ date: day.value });
   loadReport(statistics, `statistics?${query}`, renderStatistics);
 }
@@ -772,7 +958,9 @@ function renderStatistics(data, id) {
     result.querySelector(".track .successful").style.width = successShare;
     result.querySelector(".track .failed").style.width = `${100 * failed / total}%`;
   }
+  const previous = readStatistics(statistics.output);
   statistics.output.replaceChildren(result);
+  transitionStatistics(statistics.output, previous);
   const notices = [];
   if (data.date !== day.value) notices.push("تاریخ پاسخ سرور با تاریخ انتخابی متفاوت است. تاریخ آمار را در نتیجه ببینید.");
   if (total === 0) notices.push("در این روز هیچ بررسی‌ای ثبت نشده است.");
@@ -785,6 +973,10 @@ function alertTable(items) {
   const body = table.querySelector("tbody");
   for (const item of items) {
     const row = body.insertRow();
+    // Identify individual events even when two alerts have the same timestamp.
+    const identifier = row.insertCell();
+    identifier.dir = "ltr";
+    identifier.textContent = item.id == null ? "—" : "#" + item.id;
     row.insertCell().append(utcTimestamp(item.created_at, "نامشخص"));
     row.insertCell().textContent = item.failure_count ?? "نامشخص";
     row.insertCell().textContent = item.failure_threshold ?? "نامشخص";
@@ -812,7 +1004,7 @@ function openSettings() {
   baseInput.value = apiBase;
   clearFieldErrors(baseInput.form);
   showMessage(settingsMessage, "");
-  settings.showModal();
+  openDialog(settings, settingsButton, baseInput);
 }
 
 function saveSettings(event) {
@@ -821,7 +1013,7 @@ function saveSettings(event) {
   event.preventDefault();
   const base = normalizeBase(baseInput.value);
   if (!base) {
-    fieldError(baseInput, settingsMessage, "آدرس کامل سرور را با HTTP یا HTTPS و بدون نام کاربری، رمز عبور، علامت سؤال یا # وارد کنید.");
+    showFieldErrors(settingsMessage, [[baseInput, "آدرس کامل سرور را با HTTP یا HTTPS و بدون نام کاربری، رمز عبور، علامت سؤال یا # وارد کنید."]]);
     return;
   }
   try {
@@ -843,15 +1035,60 @@ function saveSettings(event) {
 }
 
 function initialize() {
+  // Remove only the transient correction when the user changes its field.
+  document.addEventListener("input", (event) => {
+    // Keep unrelated messages and hints when a single field changes.
+    const field = event.target;
+    if (field === urlAddress) encodeAddress.hidden = true;
+    if (!field.hasAttribute("aria-invalid")) return;
+    clearFieldError(field);
+    if (field.form === authForm) showMessage(authMessage, "");
+    if (field.form === urlForm) showMessage(urlMessage, "");
+  });
+  encodeAddress.addEventListener("click", () => {
+    // Encoding is opt-in and the user can review the full string before submitting.
+    urlAddress.value = new URL(urlAddress.value).href.replace(/[<>"\x60{}|^]/g, encodeURIComponent);
+    clearFieldError(urlAddress);
+    encodeAddress.hidden = true;
+    showMessage(urlMessage, "آدرس تبدیل شد. آن را بررسی و سپس ثبت کنید.", "info");
+    urlAddress.focus();
+  });
   // Keep submission disabled until the script can handle credentials safely.
   authForm.addEventListener("submit", submitAuth);
   authSubmit.disabled = false;
   window.addEventListener("hashchange", updateNavigation);
+  new ResizeObserver(() => syncIndicator(navigation)).observe(navigation);
   switchMode.addEventListener("click", switchAuthMode);
   settingsButton.addEventListener("click", openSettings);
   baseInput.form.addEventListener("submit", saveSettings);
   // Keep receipt labels aligned with the list without duplicating column definitions.
   urlReceipt.querySelector("table").prepend(monitoring.querySelector("thead").cloneNode(true));
+  new ResizeObserver(updateAddressControl).observe(serviceAddress);
+  nextFailure.addEventListener("click", () => {
+    // Wrap to the first failure without changing the order of the source list.
+    const failed = failedMonitors();
+    const index = failed.findIndex(item => {
+      // A URL string can repeat with a different failure threshold.
+      return item.id === selectedId;
+    });
+    if (index >= 0) inspectMonitor(failed[(index + 1) % failed.length]);
+  });
+  expandAddress.addEventListener("click", () => {
+    // Avoid a nested scrollbar even for the longest valid URL.
+    const expanded = expandAddress.getAttribute("aria-expanded") === "true";
+    const animation = expand(serviceAddress, () => setAddressExpanded(!expanded));
+    animation?.addEventListener("finish", updateAddressControl, { once: true });
+  });
+  document.querySelector("#back-to-list").addEventListener("click", (event) => {
+    // Keep the ordinary list anchor as a fallback if refresh removed the row.
+    const current = urlList.querySelector(".selected .choose");
+    if (!current || urlList.inert) return;
+    event.preventDefault();
+    history.replaceState(null, "", "#monitors");
+    updateNavigation();
+    current.focus({ preventScroll: true });
+    current.scrollIntoView({ block: "center" });
+  });
   day.addEventListener("input", resetStatistics);
   day.addEventListener("change", resetStatistics);
   statisticsForm.addEventListener("submit", requestStatistics);
@@ -869,10 +1106,13 @@ function initialize() {
     });
     if (!target) return;
     changeSelection(target);
+    history.replaceState(null, "", "#monitors");
+    updateNavigation();
     urlList.querySelector(`[data-id="${target.id}"] .choose`).focus();
   });
   refreshUrls.addEventListener("click", () => {
     // Manual refresh replaces earlier operation feedback with the current list.
+    if (refreshUrls.getAttribute("aria-disabled") === "true") return;
     showMessage(dashboardMessage, "");
     clearReceipt();
     loadUrls();
@@ -880,7 +1120,7 @@ function initialize() {
   for (const button of [addUrl, document.querySelector("#add-first")]) {
     button.addEventListener("click", () => {
       // The empty state and toolbar open the same registration form.
-      openUrlForm(null);
+      openUrlForm(null, button);
     });
   }
   editSelected.addEventListener("click", () => {
@@ -889,16 +1129,19 @@ function initialize() {
       // Duplicate URLs can refer to completely different settings.
       return item.id === selectedId;
     });
-    if (selected) openUrlForm(selected);
+    if (selected) openUrlForm(selected, editSelected);
   });
   urlForm.addEventListener("submit", submitUrl);
   cancelUrl.addEventListener("click", () => {
-    // Discard local edits without sending a PATCH.
-    urlDialog.close();
+    // Cancel before submission, or stop waiting without implying a rollback.
+    if (pendingWrite) pendingWrite.abort();
+    else urlDialog.close();
   });
   urlDialog.addEventListener("cancel", (event) => {
-    // Escape cannot cancel a write that has already reached the server.
-    if (saveUrl.disabled) event.preventDefault();
+    // Use the same uncertain-outcome path for Escape and the visible action.
+    if (!pendingWrite) return;
+    event.preventDefault();
+    pendingWrite.abort();
   });
   logout.addEventListener("click", () => {
     // Logout is local because the API defines no revocation endpoint.
