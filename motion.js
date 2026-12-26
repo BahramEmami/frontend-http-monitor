@@ -10,14 +10,6 @@ function play(element, frames, timing = "state") {
   });
 }
 
-export function syncIndicator(nav) {
-  const active = nav.querySelector("[aria-current]");
-  if (!active || nav.hidden || !nav.clientWidth) return;
-  nav.style.setProperty("--indicator-x", active.offsetLeft + "px");
-  nav.style.setProperty("--indicator-scale", active.offsetWidth / nav.clientWidth);
-  nav.dataset.indicator = "";
-}
-
 export function openDialog(dialog, opener, field) {
   dialog.getAnimations().find(animation => animation.id === "dialog-opening")?.cancel();
   const focusPreference = field.autofocus;
@@ -42,13 +34,11 @@ export function reveal(element) {
   play(element, [{ opacity: .9, transform: "translateY(2px)" }, { opacity: 1, transform: "none" }]);
 }
 
-export function acknowledge(element, type) {
-  const color = { success: "up", error: "down", warning: "pending" }[type];
-  if (!color) return;
+export function acknowledge(element) {
   play(element, [
-    { backgroundColor: `color-mix(in srgb, var(--${color}) 12%, transparent)` },
+    { backgroundColor: "color-mix(in srgb, var(--up) 12%, transparent)" },
     { backgroundColor: "transparent" }
-  ], "state");
+  ]);
 }
 
 const outcomes = new WeakMap();

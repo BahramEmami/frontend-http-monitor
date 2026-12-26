@@ -3,25 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>داشبورد پایش HTTP</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 32'%3E%3Cpath d='M0 26 9 6h7l-3.2 7h7L24.3 3h7L20 29h-7l4.2-10h-7L7 26zm25 0 7-16h4l-7 16z' fill='%2342dcc8'/%3E%3C/svg%3E">
+  <title>Beacon</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2030%2032'%3E%3Cpath%20fill-rule='evenodd'%20d='M5%204h12a6%206%200%200%201%204.5%2010A7%207%200%200%201%2018%2027H5V4Zm5%205v4h7a2%202%200%201%200%200-4h-7Zm0%209v4h8a2%202%200%201%200%200-4h-8Z'%20fill='%2342dcc8'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="script.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">رفتن به محتوای اصلی</a>
   <header class="page-header" id="top">
-    <h1>
-      <svg class="logo" viewBox="0 0 36 32" aria-hidden="true">
-        <path d="M0 26 9 6h7l-3.2 7h7L24.3 3h7L20 29h-7l4.2-10h-7L7 26zm25 0 7-16h4l-7 16z" fill="currentColor"/>
+    <h1 class="brand" dir="ltr" lang="en">
+      <svg class="logo" viewBox="0 0 30 32" aria-hidden="true">
+        <path fill-rule="evenodd" d="M5 4h12a6 6 0 0 1 4.5 10A7 7 0 0 1 18 27H5V4Zm5 5v4h7a2 2 0 1 0 0-4h-7Zm0 9v4h8a2 2 0 1 0 0-4h-8Z" fill="currentColor"/>
       </svg>
-      <span>پایش</span> <bdi dir="ltr">HTTP</bdi>
+      Beacon
     </h1>
-    <nav aria-label="بخش‌های داشبورد" hidden>
-      <a href="#top" aria-current="location">نمای کلی</a>
-      <a href="#monitors">آدرس‌ها</a>
-      <a href="#reports" hidden>گزارش‌ها</a>
-    </nav>
     <div class="actions account">
       <bdi id="current-user" dir="ltr" hidden></bdi>
       <button type="button" id="open-settings" title="تنظیمات سرور" class="quiet" aria-haspopup="dialog" aria-label="تنظیمات سرور">
@@ -39,7 +34,7 @@
     <section id="auth" aria-labelledby="auth-title">
       <!-- Both modes use the same fields and constraints from the API contract. -->
       <div class="auth-content">
-        <h2 id="auth-title">ورود به حساب کاربری</h2>
+        <h2 id="auth-title"><span id="auth-mode-title">ورود به</span> <bdi dir="ltr" lang="en">Beacon</bdi></h2>
         <p id="auth-intro">برای مشاهدهٔ وضعیت آدرس‌ها و گزارش‌ها وارد شوید.</p>
         <p class="message" id="auth-message" role="status" aria-live="polite"></p>
         <form id="auth-form" method="post" novalidate>
@@ -48,8 +43,22 @@
                  required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_]+" autocapitalize="none">
           <p id="name-help" hidden>۳ تا ۳۲ نویسه از حروف انگلیسی، عدد یا زیرخط</p>
           <label for="password">رمز عبور</label>
-          <input id="password" name="password" type="password" dir="ltr" autocomplete="current-password"
-                 required minlength="8">
+          <div class="password-field">
+            <input id="password" name="password" type="password" dir="ltr" autocomplete="current-password"
+                   spellcheck="false" autocapitalize="none" required minlength="8">
+            <button type="button" class="quiet" id="toggle-password" aria-controls="password"
+                    aria-label="نمایش رمز عبور" title="نمایش رمز عبور" hidden>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <g class="eye-show">
+                  <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/>
+                  <circle cx="12" cy="12" r="2.5"/>
+                </g>
+                <g class="eye-hide">
+                  <path d="m3 3 18 18M10.6 6.1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.6 3.8M6.5 7.6A17 17 0 0 0 2 12s3.5 6 10 6c1.2 0 2.4-.2 3.4-.6"/>
+                </g>
+              </svg>
+            </button>
+          </div>
           <p id="password-help" hidden>۸ تا ۶۴ نویسه</p>
           <button class="primary" id="auth-submit" disabled>ورود به داشبورد</button>
         </form>
@@ -63,7 +72,7 @@
     <!-- Only an authenticated session can reveal these sections. -->
     <div id="dashboard" hidden>
       <div class="section-header toolbar">
-        <h2 id="overview-title">وضعیت پایش</h2>
+        <h2 id="overview-title" class="focus-heading" tabindex="-1">وضعیت پایش</h2>
         <div class="actions">
           <button id="refresh-urls" aria-label="به‌روزرسانی فهرست" title="به‌روزرسانی فهرست" type="button" disabled>
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -81,22 +90,28 @@
       </div>
 
       <p class="message" id="dashboard-message" role="status" aria-live="polite"></p>
-      <section id="monitors" tabindex="-1" aria-labelledby="overview-title">
+      <section id="monitors" aria-labelledby="overview-title">
         <!-- Each nonzero count takes the operator to a matching monitor in the unfiltered list. -->
         <div class="section-header summary-line">
           <div id="status-summary" hidden>
             <span class="total"><strong></strong> آدرس‌ها</span>
-            <button type="button" class="quiet" data-status="down">
-              <span class="signal" aria-hidden="true"></span>
-              <strong></strong> <span class="wide">خارج از دسترس</span><span class="short">قطع</span>
+            <button type="button" class="quiet metric" data-status="down">
+              <strong></strong>
+              <span class="metric-label">
+                <span class="signal" aria-hidden="true"></span>
+                <span class="wide">خارج از دسترس</span><span class="short">قطع</span>
+              </span>
             </button>
-            <button type="button" class="quiet" data-status="up">
-              <span class="signal" aria-hidden="true"></span>
-              <strong></strong> <span class="wide">در دسترس</span><span class="short">وصل</span>
+            <button type="button" class="quiet metric" data-status="up">
+              <strong></strong>
+              <span class="metric-label">
+                <span class="signal" aria-hidden="true"></span>
+                <span class="wide">در دسترس</span><span class="short">وصل</span>
+              </span>
             </button>
-            <button type="button" class="quiet" data-status="pending">
-              <span class="signal" aria-hidden="true"></span>
-              <strong></strong> در انتظار
+            <button type="button" class="quiet metric" data-status="pending">
+              <strong></strong>
+              <span class="metric-label"><span class="signal" aria-hidden="true"></span> در انتظار</span>
             </button>
           </div>
           <a id="report-link" href="#reports" hidden>
@@ -105,21 +120,6 @@
               <path d="M12 4v16m-6-6 6 6 6-6"/>
             </svg>
           </a>
-        </div>
-        <p id="status-hint" hidden>با انتخاب وضعیت به اولین آدرس آن می‌روید.</p>
-        <details id="url-receipt" hidden>
-          <summary>پاسخ سرور به ثبت آدرس</summary>
-          <p class="receipt-note" role="status"></p>
-          <table class="monitor-table" aria-label="پاسخ ثبت آدرس">
-            <tbody></tbody>
-          </table>
-        </details>
-        <div class="list-feedback">
-          <p class="message" id="list-message" role="status"></p>
-          <div class="first-monitor">
-            <p>وضعیت دسترسی، آمار روزانه و هشدارهای هر آدرس را اینجا ببینید.</p>
-            <button type="button" class="primary" id="add-first" aria-haspopup="dialog">افزودن اولین آدرس</button>
-          </div>
         </div>
         <div id="monitoring" hidden>
           <table class="monitor-table" aria-label="فهرست آدرس‌ها">
@@ -138,17 +138,31 @@
             <tbody id="url-list"></tbody>
           </table>
         </div>
+        <div class="list-feedback">
+          <p class="message" id="list-message" role="status"></p>
+          <div class="first-monitor">
+            <p>برای مشاهدهٔ آمار و هشدارها، یک آدرس برای پایش ثبت کنید.</p>
+            <button type="button" class="primary" id="add-first" aria-haspopup="dialog">افزودن اولین آدرس</button>
+          </div>
+        </div>
+        <p id="list-progress" class="visually-hidden" role="status"></p>
+        <details id="url-receipt" hidden>
+          <summary>پاسخ سرور</summary>
+          <p class="receipt-note" role="status"></p>
+          <dl></dl>
+        </details>
       </section>
 
       <!-- One selected ID drives the inspector and both independently requested reports. -->
-      <div id="reports" role="region" aria-labelledby="service-title" class="reports" tabindex="-1" hidden>
+      <div id="reports" role="region" aria-labelledby="service-title" class="reports" hidden>
         <section class="inspector">
           <div class="service">
             <p class="panel-label"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v6H4zM4 14h16v6H4zM7 7h1m-1 10h1"/></svg> آدرس انتخابی</p>
-            <h3 id="service-title">
-              <bdi id="service-address" dir="ltr"></bdi>
+            <h3 id="service-title" class="focus-heading" tabindex="-1">
+              <bdi class="service-host" dir="ltr"></bdi>
               <bdi class="identifier" dir="ltr"></bdi>
             </h3>
+            <bdi id="service-address" dir="ltr"></bdi>
             <button type="button" id="expand-address" class="quiet" aria-controls="service-address" aria-expanded="false" hidden>نمایش آدرس کامل</button>
             <div class="reading">
               <span class="status"></span>
@@ -173,7 +187,7 @@
           <a id="back-to-list" href="#monitors">بازگشت به ردیف</a>
         </section>
         <div class="queries">
-          <section class="daily" aria-labelledby="statistics-title">
+          <section class="daily" aria-labelledby="statistics-title" aria-describedby="service-title">
             <div class="section-header">
               <div class="day-heading">
                 <h3 id="statistics-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-5m6 5V4m6 12V8"/></svg> آمار روزانه <bdi>(UTC)</bdi></h3>
@@ -184,18 +198,20 @@
                 <button id="get-statistics" disabled>دریافت آمار</button>
               </form>
             </div>
-            <p id="statistics-message" class="message" role="status" aria-live="polite"></p>
-            <div id="statistics" aria-live="polite"></div>
-            <p class="report-hint">برای مقایسهٔ بررسی‌های موفق و ناموفق، یک روز را انتخاب کنید.</p>
+            <div class="report-stage">
+              <div id="statistics"></div>
+              <p id="statistics-message" class="message" role="status"></p>
+            </div>
           </section>
-          <section class="history" aria-labelledby="alerts-title">
+          <section class="history" aria-labelledby="alerts-title" aria-describedby="service-title">
             <div class="section-header">
               <h3 id="alerts-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 1 1 14 0v4l2 3H3l2-3Zm5 10q2 2 4 0"/></svg> تاریخچهٔ هشدارها <span>همهٔ تاریخ‌ها</span></h3>
               <button id="get-alerts" type="button" disabled>دریافت هشدارها</button>
             </div>
-            <p id="alerts-message" class="message" role="status" aria-live="polite"></p>
-            <div id="alerts" aria-live="polite"></div>
-            <p class="report-hint">زمان هر هشدار، تعداد خطاها و آستانهٔ ثبت آن را ببینید.</p>
+            <div class="report-stage">
+              <div id="alerts"></div>
+              <p id="alerts-message" class="message" role="status"></p>
+            </div>
           </section>
         </div>
       </div>
@@ -205,9 +221,8 @@
   <!-- The two parts share one scale and retain their exact numeric labels. -->
   <template id="statistics-result">
     <div class="totals">
-      <strong class="total-count"></strong>
       <span>کل بررسی‌ها</span>
-      <time dir="ltr"></time>
+      <strong class="total-count"></strong>
     </div>
     <div class="comparison">
       <span class="successful">موفق</span>
@@ -215,6 +230,7 @@
       <span class="failed">ناموفق</span>
       <strong class="failed"></strong>
     </div>
+    <time class="statistics-date" dir="ltr"></time>
     <div class="track" aria-hidden="true">
       <span class="successful"></span>
       <span class="failed"></span>
@@ -235,16 +251,13 @@
     </table>
   </template>
 
-  <!-- The list and registration receipt share the same read-only data layout. -->
+  <!-- Each row offers a report shortcut and a separate edit action. -->
   <template id="url-row">
     <tr class="monitor">
       <th scope="row">
-        <button type="button" class="choose" aria-pressed="false" aria-controls="reports">
-          <svg class="icon pointer" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m15 6-6 6 6 6"/>
-          </svg>
+        <button type="button" class="choose" aria-controls="reports">
           <span class="identity">
-            <bdi class="address technical" dir="ltr"></bdi>
+            <bdi class="address" dir="ltr"></bdi>
             <bdi class="identifier" dir="ltr">#<span class="monitor-id"></span></bdi>
           </span>
         </button>
@@ -275,12 +288,12 @@
       <button type="button" id="encode-address" class="quiet" hidden>تبدیل به آدرس کدگذاری‌شده</button>
       <div class="settings-fields">
         <div>
-          <label for="interval">بازهٔ پایش</label>
+          <label for="interval">بازهٔ پایش <span>(ثانیه)</span></label>
           <input id="interval" aria-describedby="interval-help" name="interval_seconds" type="number" dir="ltr" min="30" max="300" value="30" required>
           <p id="interval-help">۳۰ تا ۳۰۰ ثانیه</p>
         </div>
         <div>
-          <label for="threshold">آستانهٔ خطا</label>
+          <label for="threshold">آستانهٔ خطا <span>(تعداد)</span></label>
           <input id="threshold" aria-describedby="threshold-help" name="failure_threshold" type="number" dir="ltr" min="0" max="100" value="3" required>
           <p id="threshold-help">۰ تا ۱۰۰ خطا</p>
         </div>

@@ -1,6 +1,6 @@
 import {
   acknowledge, activeExpansion, expand, indicateOutcome, openDialog, readStatistics,
-  reveal, syncIndicator, transitionStatistics
+  reveal, transitionStatistics
 } from "./motion.js";
 
 const auth = document.querySelector("#auth");
@@ -8,6 +8,7 @@ const authIntro = document.querySelector("#auth-intro");
 const loginIntro = authIntro.textContent;
 const authForm = document.querySelector("#auth-form");
 const { username, password } = authForm.elements;
+const togglePassword = document.querySelector("#toggle-password");
 const authSubmit = document.querySelector("#auth-submit");
 const authMessage = document.querySelector("#auth-message");
 const switchMode = document.querySelector("#switch-mode");
@@ -34,10 +35,9 @@ const interval = urlForm.elements.interval_seconds;
 const threshold = urlForm.elements.failure_threshold;
 const monitoring = document.querySelector("#monitoring");
 const statusSummary = document.querySelector("#status-summary");
-const navigation = document.querySelector(".page-header nav");
 const reports = document.querySelector("#reports");
 const editSelected = document.querySelector("#edit-selected");
-const reportLinks = document.querySelectorAll('a[href="#reports"]');
+const reportLink = document.querySelector("#report-link");
 const statisticsForm = document.querySelector("#statistics-form");
 const day = document.querySelector("#day");
 const statistics = reportControls("statistics");
@@ -46,7 +46,9 @@ const serviceAddress = document.querySelector("#service-address");
 const expandAddress = document.querySelector("#expand-address");
 const nextFailure = document.querySelector("#next-failure");
 const encodeAddress = document.querySelector("#encode-address");
-const statusHint = document.querySelector("#status-hint");
+const listProgress = document.querySelector("#list-progress");
+const serviceTitle = document.querySelector("#service-title");
+const renderedMonitors = new WeakMap();
 const dayPreview = document.querySelector("#day-preview");
 const dayFormat = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
   day: "numeric", month: "long", year: "numeric", timeZone: "UTC"
@@ -173,9 +175,10 @@ export async function apiRequest(path, { method = "GET", body, signal } = {}) {
 // Form feedback and session state
 function showMessage(area, text, type = "success") {
   // Keep server-supplied values as plain text inside the live region.
+  const confirmation = text && type === "success" && (area.textContent !== text || area.dataset.type !== type);
   area.textContent = text;
   area.dataset.type = type;
-  if (text) acknowledge(area, type);
+  if (confirmation) acknowledge(area);
 }
 
 function clearFieldError(field) {
@@ -194,27 +197,34 @@ function clearFieldErrors(form) {
   for (const field of form.querySelectorAll("[aria-invalid]")) clearFieldError(field);
 }
 
+function setFieldError(field, message) {
+  clearFieldError(field);
+  const note = document.createElement("p");
+  note.id = field.id + "-error";
+  note.className = "field-error";
+  note.dataset.hint = field.getAttribute("aria-describedby") || "";
+  if (field === document.activeElement) note.setAttribute("role", "alert");
+  note.textContent = message;
+  if (field === day) statistics.message.before(note);
+  else if (field === password) password.parentElement.after(note);
+  else field.after(note);
+  field.setAttribute("aria-invalid", "true");
+  field.setAttribute("aria-describedby", [note.dataset.hint, note.id].filter(Boolean).join(" "));
+}
+
 function showFieldErrors(area, errors) {
-  // Attach every explanation before moving focus so one pass covers the whole form.
   if (!errors.length) return false;
-  for (const [field, message] of errors) {
-    clearFieldError(field);
-    const note = document.createElement("p");
-    note.id = field.id + "-error";
-    note.className = "field-error";
-    note.dataset.hint = field.getAttribute("aria-describedby") || "";
-    if (field === document.activeElement && errors.length === 1) note.setAttribute("role", "alert");
-    note.textContent = message;
-    if (field === day) statisticsForm.parentElement.after(note);
-    else field.after(note);
-    field.setAttribute("aria-invalid", "true");
-    field.setAttribute("aria-describedby", [note.dataset.hint, note.id].filter(Boolean).join(" "));
-  }
-  const first = errors[0][0];
-  // Avoid reading the same explanation twice when the user submits with Enter.
-  showMessage(area, errors.length > 1 ? "موارد مشخص‌شده را اصلاح کنید." : "", "error");
-  first.focus();
+  showMessage(area, "");
+  for (const [field, message] of errors) setFieldError(field, message);
+  errors[0][0].focus();
   return true;
+}
+
+function setPasswordVisible(visible) {
+  password.type = visible ? "text" : "password";
+  const label = visible ? "پنهان کردن رمز عبور" : "نمایش رمز عبور";
+  togglePassword.setAttribute("aria-label", label);
+  togglePassword.title = label;
 }
 
 function switchAuthMode() {
@@ -223,10 +233,10 @@ function switchAuthMode() {
   clearFieldErrors(authForm);
   showMessage(authMessage, "");
   password.value = "";
+  setPasswordVisible(false);
   password.autocomplete = registering ? "new-password" : "current-password";
 
-  document.querySelector("#auth-title").textContent = registering
-    ? "ایجاد حساب کاربری" : "ورود به حساب کاربری";
+  document.querySelector("#auth-mode-title").textContent = registering ? "ایجاد حساب در" : "ورود به";
   authIntro.textContent = registering ? "برای شروع پایش، نام کاربری و رمز عبور انتخاب کنید." : loginIntro;
   document.querySelector("#name-help").hidden = !registering;
   document.querySelector("#password-help").hidden = !registering;
@@ -251,15 +261,16 @@ function showDashboard() {
   currentUser.textContent = currentUser.title = session.username;
   currentUser.hidden = false;
   logout.hidden = false;
-  navigation.hidden = dashboard.hidden = false;
-  syncIndicator(navigation);
+  dashboard.hidden = false;
+  day.value = new Date().toISOString().slice(0, 10);
+  previewDay();
   loadUrls();
 }
 
 function endSession(message, type = "success") {
   // Remove only this application's session. The server preference survives logout.
   session = null;
-  navigation.hidden = dashboard.hidden = true;
+  dashboard.hidden = true;
   clearUrls();
   currentUser.textContent = currentUser.title = "";
   currentUser.hidden = true;
@@ -272,6 +283,9 @@ function endSession(message, type = "success") {
   if (settings.open) settings.close();
   if (registering) switchAuthMode();
   showMessage(authMessage, message, type);
+  if (["#monitors", "#reports", "#top"].includes(location.hash)) {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   username.focus();
   try {
     sessionStorage.removeItem(sessionKey);
@@ -321,7 +335,7 @@ function startSession(data, name) {
   session = nextSession;
   showDashboard();
   // The account name and dashboard confirm login without obscuring monitor failures.
-  document.querySelector("#monitors").focus();
+  document.querySelector("#overview-title").focus();
 }
 
 // Registration and login
@@ -341,9 +355,10 @@ function validCredentials() {
 function setAuthBusy(busy) {
   // Lock the mode and server as well as the form until the response arrives.
   authForm.setAttribute("aria-busy", String(busy));
-  authSubmit.disabled = switchMode.disabled = settingsButton.disabled = busy;
+  authSubmit.disabled = switchMode.disabled = settingsButton.disabled = togglePassword.disabled = busy;
   username.readOnly = password.readOnly = busy;
   if (busy) {
+    setPasswordVisible(false);
     authSubmit.textContent = registering ? "در حال ثبت‌نام…" : "در حال ورود…";
   } else {
     authSubmit.textContent = registering ? "ثبت‌نام" : "ورود به داشبورد";
@@ -423,12 +438,15 @@ function missingStatusCode(item) {
   return item.last_checked_at === null ? "بررسی نشده" : "بدون کد HTTP";
 }
 
+function focusReports() {
+  if (location.hash !== "#reports") history.pushState(null, "", "#reports");
+  serviceTitle.focus({ preventScroll: true });
+  reports.scrollIntoView({ block: "start" });
+}
+
 function inspectMonitor(item) {
-  // Row activation and outage traversal share the same focus and report context.
   changeSelection(item);
-  if (location.hash !== "#reports") location.hash = "reports";
-  reports.focus({ preventScroll: true });
-  reports.scrollIntoView({ block: "nearest" });
+  focusReports();
 }
 
 function failedMonitors() {
@@ -439,26 +457,61 @@ function failedMonitors() {
   });
 }
 
-function monitorRow(item, editable = true) {
+function splitAddress(url) {
+  const match = /^(https?:\/\/)([^/?#]+)(.*)$/i.exec(url);
+  return match ? match.slice(1) : ["", url, ""];
+}
+
+function fullAddress(node, url) {
+  const [scheme, host, tail] = splitAddress(url);
+  const origin = document.createElement("span");
+  origin.className = "url-origin";
+  origin.textContent = scheme + host;
+  const path = document.createElement("span");
+  path.className = "url-path";
+  for (const [index, piece] of tail.split(/(?=\/|\?|&|#|=)/).entries()) {
+    if (index) path.append(document.createElement("wbr"));
+    path.append(piece);
+  }
+  node.replaceChildren(origin, path);
+  node.title = url;
+}
+
+function monitorRow(item) {
   // Duplicate addresses are valid. The numeric ID identifies the selected record.
   const row = document.querySelector("#url-row").content.firstElementChild.cloneNode(true);
   const address = row.querySelector(".address");
   // Split the literal value, keeping case, port and signed query parameters intact.
-  const [, scheme, host, path] = item.url.match(/^(https?:\/\/)([^/?#]+)(.*)$/i) || [];
+  const [scheme, host, path] = splitAddress(item.url);
   const protocol = document.createElement("span");
+  protocol.className = "protocol";
   protocol.textContent = scheme || "";
   address.append(protocol, host || item.url);
   if (path) {
-    // The final path segment often distinguishes endpoints on the same host.
-    const tail = document.createElement("span");
-    tail.className = "endpoint";
+    const endpoint = document.createElement("span");
+    endpoint.className = "endpoint";
     const literal = document.createElement("bdi");
     literal.dir = "ltr";
-    literal.textContent = path;
-    tail.append(literal);
-    address.after(tail);
+    const queryIndex = path.indexOf("?");
+    const fragmentIndex = path.indexOf("#");
+    if (queryIndex > 0 && (fragmentIndex < 0 || queryIndex < fragmentIndex)) {
+      // Keep the end of the pathname visible even when the query string is long.
+      const pathname = document.createElement("span");
+      pathname.className = "endpoint-path";
+      literal.textContent = path.slice(0, queryIndex);
+      pathname.append(literal);
+      const query = document.createElement("bdi");
+      query.dir = "ltr";
+      query.className = "endpoint-query";
+      query.textContent = path.slice(queryIndex);
+      endpoint.append(pathname, query);
+    } else {
+      literal.textContent = path;
+      endpoint.append(literal);
+    }
+    address.after(endpoint);
   }
-  address.title = item.url;
+  row.querySelector(".identity").title = item.url;
   row.querySelector(".monitor-id").textContent = item.id;
   showStatus(row, item.status);
   row.querySelector(".interval").textContent = item.interval_seconds;
@@ -474,13 +527,8 @@ function monitorRow(item, editable = true) {
 
   const choose = row.querySelector(".choose");
   const edit = row.querySelector(".edit");
-  if (!editable) {
-    // A POST receipt may describe a record that is absent from the current list.
-    choose.replaceWith(row.querySelector(".identity"));
-    edit.remove();
-    return row;
-  }
   row.dataset.id = item.id;
+  renderedMonitors.set(row, item);
   // Native contents include the visible #ID and follow the active breakpoint.
   choose.setAttribute("aria-description", "مشاهدهٔ آمار و هشدارها");
   edit.setAttribute("aria-label", `ویرایش تنظیمات آدرس با شناسهٔ ${item.id}`);
@@ -502,10 +550,11 @@ function renderSummary(counts) {
     const count = counts[button.dataset.status];
     button.querySelector("strong").textContent = count;
     button.disabled = !count;
-    button.title = count ? "رفتن به اولین آدرس با این وضعیت" : "";
-    button.setAttribute("aria-description", button.title);
+    const description = "رفتن به اولین آدرس با وضعیت " + statusLabels[button.dataset.status];
+    if (count) button.setAttribute("aria-description", description);
+    else button.removeAttribute("aria-description");
+    button.title = count ? description : "";
   }
-  statusHint.hidden = monitoredUrls.length < 2;
   statusSummary.hidden = false;
 }
 
@@ -513,12 +562,22 @@ function renderUrls() {
   // Reuse the previous ID when available, even if the response order changes.
   let selected = monitoredUrls[0];
   const counts = { up: 0, down: 0, pending: 0 };
-  urlList.replaceChildren();
+  const previous = new Map([...urlList.rows].map(row => [Number(row.dataset.id), row]));
+  let position = urlList.firstElementChild;
   for (const item of monitoredUrls) {
     if (item.id === selectedId) selected = item;
     counts[item.status]++;
-    urlList.append(monitorRow(item));
+    const existing = previous.get(item.id);
+    const old = renderedMonitors.get(existing);
+    const unchanged = old && Object.keys(item).length === Object.keys(old).length &&
+      Object.keys(item).every(key => item[key] === old[key]);
+    const row = unchanged ? existing : monitorRow(item);
+    if (row !== position) urlList.insertBefore(row, position);
+    if (existing && !unchanged) existing.remove();
+    previous.delete(item.id);
+    position = row.nextElementSibling;
   }
+  for (const row of previous.values()) row.remove();
   renderSummary(counts);
   monitoring.hidden = !monitoredUrls.length;
   changeSelection(selected);
@@ -550,7 +609,9 @@ async function loadUrls(created = null) {
   const owner = session;
   const firstResult = statusSummary.hidden;
   setListBusy(true);
-  showMessage(listMessage, "در حال دریافت فهرست آدرس‌ها…", "info");
+  const loadingMessage = "در حال دریافت فهرست آدرس‌ها…";
+  if (firstResult) showMessage(listMessage, loadingMessage, "info");
+  else listProgress.textContent = loadingMessage;
   try {
     const result = await apiRequest("/urls");
     if (!Array.isArray(result) || !result.every(isMonitor)) throw new Error(invalidResponse);
@@ -560,26 +621,29 @@ async function loadUrls(created = null) {
     else indicateOutcome(refreshUrls, "success");
     // Refreshing the list does not run either report again.
     for (const report of [statistics, alerts]) {
-      if (report.output.hasChildNodes() && !report.message.textContent) {
-        showMessage(report.message, "این گزارش پیش از آخرین به‌روزرسانی فهرست دریافت شده است.", "info");
+      if (report.output.hasChildNodes() && report.message.dataset.type === "result") {
+        showMessage(report.message, "نتیجهٔ قبلی؛ به‌روزرسانی فهرست، گزارش را تغییر نمی‌دهد.", "stale");
       }
     }
     if (created) {
-      urlReceipt.open = !result.some((item) => {
-        // Avoid repeating the new record if it already appears in the list.
-        return item.id === created.id;
-      });
-      urlReceipt.querySelector(".receipt-note").textContent = urlReceipt.open
-        ? "این شناسه هنوز در فهرست نیست و در شمارش بالا نیامده است. پیش از ثبت دوباره، فهرست را به‌روز کنید." : "";
+      const row = urlList.querySelector(`[data-id="${created.id}"]`);
+      urlReceipt.open = !row;
+      urlReceipt.querySelector(".receipt-note").textContent = row ? ""
+        : "شناسهٔ پاسخ در فهرست تازه نیست و در شمارش آدرس‌ها نیامده است.";
+      if (row) acknowledge(row);
     }
   } catch (error) {
     if (owner === session) {
       const stale = !statusSummary.hidden ? " فهرست به‌روز نشد. اطلاعات قبلی نمایش داده می‌شود." : "";
       showMessage(listMessage, error.message + stale, "error");
       indicateOutcome(refreshUrls, "error");
+      if (created) urlReceipt.querySelector(".receipt-note").textContent = "حضور این شناسه در فهرست هنوز بررسی نشده است.";
     }
   } finally {
-    if (owner === session) setListBusy(false);
+    if (owner === session) {
+      listProgress.textContent = "";
+      setListBusy(false);
+    }
   }
 }
 
@@ -587,7 +651,7 @@ function clearReceipt() {
   // Receipts belong to one operation and should not outlive the session.
   urlReceipt.hidden = true;
   urlReceipt.querySelector(".receipt-note").textContent = "";
-  urlReceipt.querySelector("tbody").replaceChildren();
+  urlReceipt.querySelector("dl").replaceChildren();
 }
 
 function clearUrls() {
@@ -596,7 +660,7 @@ function clearUrls() {
   changeSelection(null);
   statusSummary.hidden = monitoring.hidden = true;
   for (const count of statusSummary.querySelectorAll("strong")) count.textContent = "";
-  statusHint.hidden = true;
+  listProgress.textContent = "";
   pendingWrite?.abort();
   pendingWrite = unsavedDraft = null;
   editingUrl = null;
@@ -667,21 +731,63 @@ function urlRequestBody() {
     body.url = urlAddress.value;
   }
   // Native range and step checks reject blanks and fractions while allowing zero.
-  if (!interval.validity.valid || !Number.isInteger(interval.valueAsNumber)) {
-    errors.push([interval, "عدد صحیح از ۳۰ تا ۳۰۰ وارد کنید."]);
-  }
-  if (!threshold.validity.valid || !Number.isInteger(threshold.valueAsNumber)) {
-    errors.push([threshold, "عدد صحیح از ۰ تا ۱۰۰ وارد کنید."]);
+  for (const field of [interval, threshold]) {
+    if (!monitorNumberIsValid(field)) errors.push([field, monitorNumberMessage(field)]);
   }
   if (showFieldErrors(urlMessage, errors)) return null;
   for (const field of [interval, threshold]) {
     if (field.valueAsNumber !== editingUrl?.[field.name]) body[field.name] = field.valueAsNumber;
   }
-  if (!Object.keys(body).length) {
-    showMessage(urlMessage, "برای ذخیره، بازهٔ پایش یا آستانهٔ خطا را تغییر دهید.", "error");
-    return null;
+  return Object.keys(body).length ? body : null;
+}
+
+function monitorNumberMessage(field) {
+  return field === interval ? "عدد صحیح از ۳۰ تا ۳۰۰ وارد کنید." : "عدد صحیح از ۰ تا ۱۰۰ وارد کنید.";
+}
+
+function monitorNumberIsValid(field) {
+  return field.validity.valid && Number.isInteger(field.valueAsNumber);
+}
+
+function updateEditSave() {
+  saveUrl.disabled = Boolean(pendingWrite || (editingUrl && (
+    ![interval, threshold].every(monitorNumberIsValid) ||
+    [interval, threshold].every(field => field.valueAsNumber === editingUrl[field.name])
+  )));
+}
+
+function renderReceipt(item, edited) {
+  urlReceipt.querySelector("summary").textContent = edited
+    ? "پاسخ سرور به ویرایش آدرس" : "پاسخ سرور به ثبت آدرس";
+  const values = [
+    ["آدرس", item.url, "url"], ["شناسه", "#" + item.id, "ltr"],
+    ["وضعیت", statusLabels[item.status]], ["کد HTTP", item.last_status_code ?? missingStatusCode(item)],
+    ["آخرین بررسی (UTC)", utcTimestamp(item.last_checked_at)], ["خطاهای متوالی", item.consecutive_failures],
+    ["بازهٔ پایش (ثانیه)", item.interval_seconds], ["آستانهٔ خطا", item.failure_threshold],
+    ["زمان ثبت (UTC)", utcTimestamp(item.created_at, "نامشخص")]
+  ];
+  const details = urlReceipt.querySelector("dl");
+  for (const [label, value, type] of values) {
+    const group = document.createElement("div");
+    const term = document.createElement("dt");
+    const description = document.createElement("dd");
+    term.textContent = label;
+    if (type === "url") {
+      const address = document.createElement("bdi");
+      address.dir = "ltr";
+      fullAddress(address, value);
+      address.tabIndex = 0;
+      description.append(address);
+      group.className = "receipt-url";
+    } else {
+      description.append(value);
+      if (type === "ltr") description.dir = "ltr";
+    }
+    group.append(term, description);
+    details.append(group);
   }
-  return body;
+  urlReceipt.open = !edited;
+  urlReceipt.hidden = false;
 }
 
 function setUrlBusy(busy) {
@@ -689,7 +795,7 @@ function setUrlBusy(busy) {
   urlForm.setAttribute("aria-busy", String(busy));
   cancelUrl.textContent = busy ? "توقف انتظار" : "انصراف";
   if (busy && document.activeElement === saveUrl) cancelUrl.focus();
-  saveUrl.disabled = busy;
+  updateEditSave();
   interval.readOnly = threshold.readOnly = busy;
   urlAddress.readOnly = busy || Boolean(editingUrl);
   saveUrl.textContent = busy ? "در حال ذخیره…" : (editingUrl ? "ذخیرهٔ تغییرات" : "ثبت آدرس");
@@ -745,9 +851,10 @@ async function submitUrl(event) {
     urlDialog.close();
     clearReceipt();
     reportSave(item, body, result);
+    renderReceipt(result, Boolean(item));
     if (item) {
       // The full PATCH response is authoritative, including previous check history.
-      const index = monitoredUrls.indexOf(item);
+      const index = monitoredUrls.findIndex(monitor => monitor.id === item.id);
       monitoredUrls[index] = result;
       renderUrls();
       // The inspector button survives rendering. Only the table button needs focus restored.
@@ -756,9 +863,6 @@ async function submitUrl(event) {
       }
     } else {
       refreshUrls.focus({ preventScroll: true });
-      urlReceipt.querySelector("tbody").append(monitorRow(result, false));
-      urlReceipt.hidden = false;
-      urlReceipt.open = true;
       await loadUrls(result);
     }
   } catch (error) {
@@ -772,7 +876,7 @@ async function submitUrl(event) {
     if (owner === session) {
       pendingWrite = null;
       setUrlBusy(false);
-      if (urlDialog.open && document.activeElement === cancelUrl) saveUrl.focus();
+      if (urlDialog.open && !saveUrl.disabled && document.activeElement === cancelUrl) saveUrl.focus();
     }
   }
 }
@@ -795,7 +899,10 @@ function resetReport(report) {
   report.output.setAttribute("aria-busy", "false");
   report.button.disabled = selectedId === null;
   report.button.removeAttribute("aria-disabled");
-  showMessage(report.message, "");
+  const guidance = selectedId === null ? "ابتدا یک آدرس انتخاب کنید." : report === statistics
+    ? day.value ? "برای تاریخ انتخاب‌شده، «دریافت آمار» را بزنید." : "تاریخ آمار را انتخاب کنید."
+    : "برای این آدرس، «دریافت هشدارها» را بزنید.";
+  showMessage(report.message, guidance, "hint");
 }
 
 function previewDay() {
@@ -817,20 +924,28 @@ function setAddressExpanded(expanded) {
   expandAddress.setAttribute("aria-expanded", String(expanded));
   expandAddress.textContent = expanded ? "نمایش کوتاه‌تر" : "نمایش آدرس کامل";
   serviceAddress.classList.toggle("expanded", expanded);
+  if (expanded) serviceAddress.tabIndex = 0;
+  else {
+    serviceAddress.removeAttribute("tabindex");
+    serviceAddress.scrollTop = serviceAddress.scrollLeft = 0;
+  }
 }
 
 function updateAddressControl() {
   // Keep the focused toggle available while the preview is resizing.
   if (activeExpansion(serviceAddress)) return;
-  // Firefox includes a few pixels of glyph overhang even for a single line.
-  expandAddress.hidden = !serviceAddress.classList.contains("expanded") &&
-    serviceAddress.scrollHeight <= serviceAddress.clientHeight + 4;
+  const clipped = [...serviceAddress.children].some(part =>
+    part.scrollWidth > part.clientWidth + 1 || part.scrollHeight > part.clientHeight + 3
+  );
+  expandAddress.hidden = !serviceAddress.classList.contains("expanded") && !clipped;
 }
 
 function showMonitor(item) {
   // The inspector provides the full address even when the list shortens a path.
-  reports.querySelector(".identifier").textContent = item ? "#" + item.id : "";
-  serviceAddress.textContent = item?.url ?? "";
+  serviceTitle.querySelector(".identifier").textContent = item ? "#" + item.id : "";
+  serviceTitle.querySelector(".service-host").textContent = item ? splitAddress(item.url)[1] : "";
+  const address = item?.url ?? "";
+  if (serviceAddress.title !== address) fullAddress(serviceAddress, address);
   reports.classList.toggle("single", monitoredUrls.length === 1);
   nextFailure.hidden = item?.status !== "down" || failedMonitors().length < 2;
   document.querySelector("#cadence").textContent = item ? item.interval_seconds + " ثانیه" : "";
@@ -852,17 +967,6 @@ function showMonitor(item) {
   }
 }
 
-function updateNavigation() {
-  // An empty list has no report destination, even if a previous URL fragment points there.
-  const destination = location.hash === "#reports" && !reports.hidden ? "#reports"
-    : location.hash === "#monitors" ? "#monitors" : "#top";
-  for (const link of navigation.querySelectorAll("a")) {
-    if (link.hash === destination) link.setAttribute("aria-current", "location");
-    else link.removeAttribute("aria-current");
-  }
-  syncIndicator(navigation);
-}
-
 function changeSelection(item) {
   // Retain reports on a same-ID refresh, but always update the service configuration.
   const nextId = item?.id ?? null;
@@ -876,11 +980,12 @@ function changeSelection(item) {
   for (const row of urlList.rows) {
     const active = Number(row.dataset.id) === selectedId;
     row.classList.toggle("selected", active);
-    row.querySelector(".choose").setAttribute("aria-pressed", String(active));
+    const control = row.querySelector(".choose");
+    if (active) control.setAttribute("aria-current", "true");
+    else control.removeAttribute("aria-current");
   }
   reports.hidden = !item;
-  for (const link of reportLinks) link.hidden = !item;
-  updateNavigation();
+  reportLink.hidden = !item;
   showMonitor(item);
   updateAddressControl();
 }
@@ -889,21 +994,18 @@ async function loadReport(report, endpoint, render) {
   // Keep the other report usable while this request is running.
   if (selectedId === null || report.button.getAttribute("aria-disabled") === "true") return;
   const id = selectedId;
-  // Selection and date changes clear the output. Only a retry can keep its own result.
-  const previous = report.output.querySelector("time");
-  if (report === statistics && previous && previous.dateTime !== day.value) resetStatistics();
   const version = report.version;
   report.button.setAttribute("aria-disabled", "true");
   report.output.setAttribute("aria-busy", "true");
   const hasResult = report.output.hasChildNodes();
-  showMessage(report.message, hasResult ? "در حال به‌روزرسانی گزارش قبلی…" : "در حال دریافت اطلاعات…", "info");
+  const loading = report === statistics ? "در حال دریافت آمار…" : "در حال دریافت هشدارها…";
+  showMessage(report.message, hasResult ? loading + " نتیجهٔ قبلی نمایش داده می‌شود." : loading, "loading");
   try {
     const result = await apiRequest(`/urls/${encodeURIComponent(id)}/${endpoint}`);
     if (version !== report.version) return;
-    showMessage(report.message, "");
     if (result === null) throw new Error("سرور اطلاعاتی برنگرداند. دوباره تلاش کنید.");
     render(result, id);
-    if (report !== statistics) reveal(report.output);
+    if (report !== statistics && !hasResult && report.output.hasChildNodes()) reveal(report.output);
     indicateOutcome(report.button, "success");
   } catch (error) {
     if (version === report.version) {
@@ -964,7 +1066,7 @@ function renderStatistics(data, id) {
   const notices = [];
   if (data.date !== day.value) notices.push("تاریخ پاسخ سرور با تاریخ انتخابی متفاوت است. تاریخ آمار را در نتیجه ببینید.");
   if (total === 0) notices.push("در این روز هیچ بررسی‌ای ثبت نشده است.");
-  if (notices.length) showMessage(statistics.message, notices.join(" "), "info");
+  showMessage(statistics.message, notices.length ? notices.join(" ") : "آمار آدرس انتخابی دریافت شد.", notices.length ? "info" : "result");
 }
 
 function alertTable(items) {
@@ -996,6 +1098,7 @@ function renderAlerts(items, id) {
     return;
   }
   alerts.output.replaceChildren(alertTable(items));
+  showMessage(alerts.message, "تاریخچهٔ هشدارهای آدرس انتخابی دریافت شد.", "result");
 }
 
 // Server configuration
@@ -1029,7 +1132,10 @@ function saveSettings(event) {
     endSession("سرور تغییر کرد. لطفاً دوباره وارد شوید.");
     return;
   }
-  if (changed) password.value = "";
+  if (changed) {
+    password.value = "";
+    setPasswordVisible(false);
+  }
   clearFieldErrors(authForm);
   showMessage(session ? dashboardMessage : authMessage, "تنظیمات سرور ذخیره شد.");
 }
@@ -1055,15 +1161,24 @@ function initialize() {
   });
   // Keep submission disabled until the script can handle credentials safely.
   authForm.addEventListener("submit", submitAuth);
+  authForm.addEventListener("reset", () => setPasswordVisible(false));
   authSubmit.disabled = false;
-  window.addEventListener("hashchange", updateNavigation);
-  new ResizeObserver(() => syncIndicator(navigation)).observe(navigation);
+  togglePassword.hidden = false;
+  togglePassword.addEventListener("click", () => setPasswordVisible(password.type === "password"));
   switchMode.addEventListener("click", switchAuthMode);
   settingsButton.addEventListener("click", openSettings);
   baseInput.form.addEventListener("submit", saveSettings);
-  // Keep receipt labels aligned with the list without duplicating column definitions.
-  urlReceipt.querySelector("table").prepend(monitoring.querySelector("thead").cloneNode(true));
   new ResizeObserver(updateAddressControl).observe(serviceAddress);
+  reportLink.addEventListener("click", event => {
+    event.preventDefault();
+    focusReports();
+  });
+  for (const field of [interval, threshold]) {
+    field.addEventListener("input", updateEditSave);
+    field.addEventListener("change", () => {
+      if (editingUrl && !monitorNumberIsValid(field)) setFieldError(field, monitorNumberMessage(field));
+    });
+  }
   nextFailure.addEventListener("click", () => {
     // Wrap to the first failure without changing the order of the source list.
     const failed = failedMonitors();
@@ -1085,7 +1200,6 @@ function initialize() {
     if (!current || urlList.inert) return;
     event.preventDefault();
     history.replaceState(null, "", "#monitors");
-    updateNavigation();
     current.focus({ preventScroll: true });
     current.scrollIntoView({ block: "center" });
   });
@@ -1107,14 +1221,10 @@ function initialize() {
     if (!target) return;
     changeSelection(target);
     history.replaceState(null, "", "#monitors");
-    updateNavigation();
     urlList.querySelector(`[data-id="${target.id}"] .choose`).focus();
   });
   refreshUrls.addEventListener("click", () => {
-    // Manual refresh replaces earlier operation feedback with the current list.
     if (refreshUrls.getAttribute("aria-disabled") === "true") return;
-    showMessage(dashboardMessage, "");
-    clearReceipt();
     loadUrls();
   });
   for (const button of [addUrl, document.querySelector("#add-first")]) {
